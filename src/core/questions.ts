@@ -143,10 +143,11 @@ export const QUALIFICATION_QUESTIONS: readonly QuestionDef[] = [
   {
     kind: "noul",
     id: "asks_for_human",
-    version: V,
-    instructions: "Is the lead asking to talk to a human person?",
-    include: ["Any clear request for a person, call with staff, or 'real human'."],
-    exclude: ["Asking for a product demo of the software."],
+    version: 2,
+    instructions:
+      "Is the lead asking to speak with a human representative instead of continuing with this assistant?",
+    include: ["Explicit requests for a person, a human, staff, or a real person to take over."],
+    exclude: ["Agreeing to a call, meeting, or demo the assistant offered", "Booking or scheduling a discovery call"],
   },
   {
     kind: "noul",
