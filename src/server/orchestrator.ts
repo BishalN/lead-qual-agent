@@ -356,7 +356,7 @@ async function checkDraft(
       // Polarity: this is the one guard question where a high yes is GOOD
       // (the draft addresses the step the state requires). Reject drafts
       // that drift or skip it; never treat being on-topic as a defect.
-      return { questionId: j.questionId, modelId: j.modelId, value, pass: value >= thresholds.gates.statedYes.cutoff };
+      return { questionId: j.questionId, modelId: j.modelId, value, pass: value >= thresholds.gates.guardOnTopicMin };
     }
     return { questionId: j.questionId, modelId: j.modelId, value, pass: value < thresholds.gates.hardRuleYes.cutoff };
   });
