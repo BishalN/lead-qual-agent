@@ -1,6 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { SendHorizonal } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Separator } from "@/components/ui/separator";
+import { cn } from "@/lib/utils";
 
 interface JudgmentView {
   questionId: string;
@@ -41,6 +49,12 @@ function answerSummary(j: JudgmentView): string {
   return `${top[0]} ${(top[1] * 100).toFixed(0)}%`;
 }
 
+function decisionTone(kind: string): "default" | "secondary" | "destructive" | "outline" {
+  if (kind === "escalate" || kind === "quarantine") return "destructive";
+  if (kind === "offer_slots") return "default";
+  return "secondary";
+}
+
 export default function DemoPage() {
   const [entries, setEntries] = useState<ChatEntry[]>([
     {
@@ -52,6 +66,8 @@ export default function DemoPage() {
   const [trace, setTrace] = useState<Trace | null>(null);
   const [busy, setBusy] = useState(false);
   const keyRef = useRef<string>("");
+  const bottomRef = useRef<HTMLDivElement | null>(null);
+
   useEffect(() => {
     let k = window.localStorage.getItem("leadqual-thread-key");
     if (k === null) {
@@ -60,6 +76,10 @@ export default function DemoPage() {
     }
     keyRef.current = k;
   }, []);
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [entries]);
 
   async function send() {
     const text = input.trim();
@@ -99,31 +119,33 @@ export default function DemoPage() {
   }
 
   return (
-    <main className="mx-auto grid max-w-6xl gap-6 px-6 py-10 font-sans lg:grid-cols-[1fr_380px]">
-      <section className="flex min-h-[70vh] flex-col rounded-xl border border-zinc-200">
-        <header className="border-b border-zinc-200 px-4 py-3">
-          <h1 className="font-semibold">Demo chat</h1>
-          <p className="text-xs text-zinc-500">You are the lead. The agent qualifies you.</p>
-        </header>
-        <div className="flex-1 space-y-3 overflow-y-auto p-4">
-          {entries.map((m, i) => (
-            <div
-              key={i}
-              className={
-                m.sender === "you"
-                  ? "ml-auto max-w-[80%] rounded-2xl bg-zinc-900 px-4 py-2 text-sm text-white"
-                  : m.sender === "agent"
-                    ? "mr-auto max-w-[80%] rounded-2xl bg-zinc-100 px-4 py-2 text-sm"
-                    : "mx-auto max-w-[90%] rounded-lg bg-amber-50 px-3 py-2 text-center text-xs text-amber-900"
-              }
-            >
-              {m.text}
-            </div>
-          ))}
-        </div>
-        <div className="flex gap-2 border-t border-zinc-200 p-3">
-          <input
-            className="flex-1 rounded-lg border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-zinc-500"
+    <main className="mx-auto grid w-full max-w-6xl gap-6 px-6 py-8 lg:grid-cols-[1fr_380px]">
+      <Card className="flex min-h-[70vh] flex-col gap-0 py-0">
+        <CardHeader className="border-b px-4 py-3">
+          <CardTitle className="text-base">Demo chat</CardTitle>
+          <CardDescription>You are the lead. The agent qualifies you.</CardDescription>
+        </CardHeader>
+        <ScrollArea className="min-h-0 flex-1">
+          <div className="space-y-3 p-4">
+            {entries.map((m, i) => (
+              <div
+                key={i}
+                className={cn(
+                  "max-w-[80%] rounded-2xl px-4 py-2 text-sm",
+                  m.sender === "you" && "ml-auto bg-primary text-primary-foreground",
+                  m.sender === "agent" && "mr-auto bg-muted",
+                  m.sender === "system" &&
+                    "mx-auto max-w-[90%] rounded-lg border border-amber-500/30 bg-amber-500/10 text-center text-xs text-amber-700 dark:text-amber-400",
+                )}
+              >
+                {m.text}
+              </div>
+            ))}
+            <div ref={bottomRef} />
+          </div>
+        </ScrollArea>
+        <div className="flex gap-2 border-t p-3">
+          <Input
             placeholder="Write as the lead..."
             value={input}
             onChange={(e) => setInput(e.target.value)}
@@ -131,90 +153,109 @@ export default function DemoPage() {
               if (e.key === "Enter") void send();
             }}
           />
-          <button
-            onClick={() => void send()}
-            disabled={busy}
-            className="rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
-          >
+          <Button onClick={() => void send()} disabled={busy}>
+            <SendHorizonal className="size-4" />
             Send
-          </button>
+          </Button>
         </div>
-      </section>
+      </Card>
 
       <aside className="space-y-4">
-        <section className="rounded-xl border border-zinc-200 p-4">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-500">Decision</h2>
-          {trace === null ? (
-            <p className="mt-2 text-sm text-zinc-400">Send a message to see the trace.</p>
-          ) : (
-            <div className="mt-2 space-y-1 text-sm">
-              <p>
-                <span className="text-zinc-500">Action:</span>{" "}
-                <span className="font-mono font-semibold">
-                  {trace.decision.kind}
-                  {trace.decision.field !== undefined ? `(${trace.decision.field})` : ""}
-                </span>
-              </p>
-              <p>
-                <span className="text-zinc-500">Phase:</span> <span className="font-mono">{trace.phase}</span>
-              </p>
-              <p>
-                <span className="text-zinc-500">Reasons:</span>{" "}
-                <span className="font-mono text-xs">{trace.decision.reasons.join(", ") || "-"}</span>
-              </p>
-              <p>
-                <span className="text-zinc-500">Thresholds:</span>{" "}
-                <span className="font-mono text-xs">{trace.thresholdsVersion}</span>
-                {trace.secondOpinionUsed && <span className="ml-2 text-xs text-amber-700">second opinion used</span>}
-              </p>
-            </div>
-          )}
-        </section>
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              Decision
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {trace === null ? (
+              <p className="text-sm text-muted-foreground">Send a message to see the trace.</p>
+            ) : (
+              <div className="space-y-2 text-sm">
+                <div className="flex items-center gap-2">
+                  <span className="text-muted-foreground">Action</span>
+                  <Badge variant={decisionTone(trace.decision.kind)} className="font-mono">
+                    {trace.decision.kind}
+                    {trace.decision.field !== undefined ? ` (${trace.decision.field})` : ""}
+                  </Badge>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-muted-foreground">Phase</span>
+                  <Badge variant="outline" className="font-mono">{trace.phase}</Badge>
+                </div>
+                <p className="font-mono text-xs text-muted-foreground">
+                  {trace.decision.reasons.join(", ") || "-"}
+                </p>
+                <p className="font-mono text-xs text-muted-foreground">
+                  thresholds: {trace.thresholdsVersion}
+                </p>
+                {trace.secondOpinionUsed && (
+                  <Badge variant="outline" className="border-amber-500/40 text-amber-600 dark:text-amber-400">
+                    second opinion used
+                  </Badge>
+                )}
+              </div>
+            )}
+          </CardContent>
+        </Card>
 
-        <section className="rounded-xl border border-zinc-200 p-4">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-500">Scorecard</h2>
-          {trace === null ? (
-            <p className="mt-2 text-sm text-zinc-400">-</p>
-          ) : (
-            <dl className="mt-2 space-y-1 text-sm">
-              {(["budget", "timeline", "authority"] as const).map((f) => (
-                <div key={f} className="flex justify-between">
-                  <dt className="text-zinc-500">{f}</dt>
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              Scorecard
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {trace === null ? (
+              <p className="text-sm text-muted-foreground">-</p>
+            ) : (
+              <dl className="space-y-1.5 text-sm">
+                {(["budget", "timeline", "authority"] as const).map((f) => (
+                  <div key={f} className="flex items-center justify-between">
+                    <dt className="text-muted-foreground">{f}</dt>
+                    <dd className="font-mono text-xs">
+                      {trace.card[f].status === "filled"
+                        ? `${trace.card[f].value} (${trace.card[f].band})`
+                        : "open"}
+                    </dd>
+                  </div>
+                ))}
+                <Separator />
+                <div className="flex items-center justify-between">
+                  <dt className="text-muted-foreground">need_fit</dt>
                   <dd className="font-mono text-xs">
-                    {trace.card[f].status === "filled"
-                      ? `${trace.card[f].value} (${trace.card[f].band})`
-                      : "open"}
+                    {trace.card.needFit.status === "assessed" ? `level ${trace.card.needFit.level}` : "open"}
                   </dd>
                 </div>
-              ))}
-              <div className="flex justify-between">
-                <dt className="text-zinc-500">need_fit</dt>
-                <dd className="font-mono text-xs">
-                  {trace.card.needFit.status === "assessed" ? `level ${trace.card.needFit.level}` : "open"}
-                </dd>
-              </div>
-            </dl>
-          )}
-        </section>
+              </dl>
+            )}
+          </CardContent>
+        </Card>
 
-        <section className="rounded-xl border border-zinc-200 p-4">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-zinc-500">Judgments</h2>
-          {trace === null ? (
-            <p className="mt-2 text-sm text-zinc-400">-</p>
-          ) : (
-            <ul className="mt-2 space-y-1">
-              {trace.judgments.map((j, i) => (
-                <li key={i} className="flex items-baseline justify-between gap-2 text-xs">
-                  <span className="font-mono text-zinc-600">{j.questionId}</span>
-                  <span className="font-mono">{answerSummary(j)}</span>
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              Judgments
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {trace === null ? (
+              <p className="text-sm text-muted-foreground">-</p>
+            ) : (
+              <ul className="space-y-1">
+                {trace.judgments.map((j, i) => (
+                  <li key={i} className="flex items-baseline justify-between gap-2 text-xs">
+                    <span className="font-mono text-muted-foreground">{j.questionId}</span>
+                    <span className="font-mono">{answerSummary(j)}</span>
+                  </li>
+                ))}
+                <li className="pt-1 text-right text-[10px] text-muted-foreground/60">
+                  model: {trace.judgments[0]?.modelId ?? "-"}
                 </li>
-              ))}
-              <li className="pt-1 text-right text-[10px] text-zinc-400">
-                model: {trace.judgments[0]?.modelId ?? "-"}
-              </li>
-            </ul>
-          )}
-        </section>
+              </ul>
+            )}
+          </CardContent>
+        </Card>
       </aside>
     </main>
   );

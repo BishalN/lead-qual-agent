@@ -1,6 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { cn } from "@/lib/utils";
 
 interface ThreadSummary {
   thread: { id: string; phase: string; humanAssignee: string | null; channel: string };
@@ -57,112 +63,138 @@ export default function InboxPage() {
   }
 
   return (
-    <main className="mx-auto grid max-w-6xl gap-6 px-6 py-10 font-sans lg:grid-cols-[340px_1fr]">
+    <main className="mx-auto grid w-full max-w-6xl gap-6 px-6 py-8 lg:grid-cols-[340px_1fr]">
       <section>
         <h1 className="text-xl font-semibold">Human inbox</h1>
-        <p className="mt-1 text-sm text-zinc-500">
+        <p className="mt-1 text-sm text-muted-foreground">
           Escalations land here with reason codes and a draft. Refreshing every 4s.
         </p>
-        <ul className="mt-4 space-y-2">
+        <div className="mt-4 space-y-2">
           {threads.length === 0 && (
-            <li className="rounded-lg border border-dashed border-zinc-300 p-4 text-sm text-zinc-400">
-              No threads yet. Open the <a className="underline" href="/demo">demo</a> and chat.
-            </li>
+            <Card className="border-dashed">
+              <CardContent className="pt-6 text-sm text-muted-foreground">
+                No threads yet. Open the{" "}
+                <Link className="underline" href="/demo">
+                  demo
+                </Link>{" "}
+                and chat.
+              </CardContent>
+            </Card>
           )}
           {threads.map((t) => (
-            <li key={t.thread.id}>
-              <button
-                onClick={() => setSelected(t.thread.id)}
-                className={`w-full rounded-lg border p-3 text-left text-sm transition ${
-                  selected === t.thread.id ? "border-zinc-900" : "border-zinc-200 hover:border-zinc-400"
-                }`}
+            <button key={t.thread.id} onClick={() => setSelected(t.thread.id)} className="w-full text-left">
+              <Card
+                className={cn(
+                  "py-3 transition-colors",
+                  selected === t.thread.id ? "border-foreground" : "hover:border-foreground/40",
+                )}
               >
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-xs text-zinc-500">{t.leadKey}</span>
-                  <PhaseBadge phase={t.thread.phase} />
-                </div>
-                <p className="mt-1 line-clamp-2 text-zinc-700">{t.lastMessage ?? ""}</p>
-                <div className="mt-1 flex items-center gap-2 text-xs text-zinc-500">
-                  {t.lastDecision !== null && <span className="font-mono">{t.lastDecision.action}</span>}
-                  {t.openDrafts > 0 && (
-                    <span className="rounded bg-amber-100 px-1.5 py-0.5 text-amber-800">
-                      {t.openDrafts} draft{t.openDrafts > 1 ? "s" : ""} pending
-                    </span>
-                  )}
-                </div>
-              </button>
-            </li>
+                <CardContent className="px-4">
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono text-xs text-muted-foreground">{t.leadKey}</span>
+                    <PhaseBadge phase={t.thread.phase} />
+                  </div>
+                  <p className="mt-1 line-clamp-2 text-sm">{t.lastMessage ?? ""}</p>
+                  <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
+                    {t.lastDecision !== null && (
+                      <Badge variant="outline" className="font-mono">{t.lastDecision.action}</Badge>
+                    )}
+                    {t.openDrafts > 0 && (
+                      <Badge className="border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400">
+                        {t.openDrafts} draft{t.openDrafts > 1 ? "s" : ""} pending
+                      </Badge>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            </button>
           ))}
-        </ul>
+        </div>
       </section>
 
-      <section className="rounded-xl border border-zinc-200 p-4">
+      <Card className="min-h-[60vh]">
         {detail === null ? (
-          <p className="text-sm text-zinc-400">Select a thread.</p>
+          <CardContent className="pt-6 text-sm text-muted-foreground">Select a thread.</CardContent>
         ) : (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <PhaseBadge phase={detail.thread.phase} />
-              <div className="flex gap-2">
-                <button onClick={() => void act("takeover")} className="rounded-lg border border-zinc-300 px-3 py-1 text-xs">
-                  Take over
-                </button>
-                <button onClick={() => void act("release")} className="rounded-lg border border-zinc-300 px-3 py-1 text-xs">
-                  Release to agent
-                </button>
-                <button onClick={() => void act("close")} className="rounded-lg border border-zinc-300 px-3 py-1 text-xs">
-                  Close
-                </button>
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              {detail.messages.map((m) => (
-                <div key={m.id} className="text-sm">
-                  <span className="mr-2 font-mono text-xs uppercase text-zinc-400">{m.sender}</span>
-                  <span>{m.text}</span>
+          <>
+            <CardHeader className="border-b">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <CardTitle className="text-base">Thread</CardTitle>
+                  <PhaseBadge phase={detail.thread.phase} />
                 </div>
-              ))}
-            </div>
-
-            {detail.decisions.length > 0 && (
-              <div className="rounded-lg bg-zinc-50 p-3 text-xs">
-                <h3 className="font-semibold text-zinc-600">Reason codes</h3>
-                <ul className="mt-1 space-y-0.5 font-mono text-zinc-600">
-                  {detail.decisions.slice(-3).map((d, i) => (
-                    <li key={i}>
-                      {d.action}: {d.reasons.join(", ") || "-"}
-                    </li>
+                <div className="flex gap-2">
+                  <Button variant="outline" size="sm" onClick={() => void act("takeover")}>
+                    Take over
+                  </Button>
+                  <Button variant="outline" size="sm" onClick={() => void act("release")}>
+                    Release to agent
+                  </Button>
+                  <Button variant="outline" size="sm" onClick={() => void act("close")}>
+                    Close
+                  </Button>
+                </div>
+              </div>
+              <CardDescription className="font-mono text-xs">{detail.thread.id}</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4 pt-4">
+              <ScrollArea className="max-h-80">
+                <div className="space-y-2 pr-3">
+                  {detail.messages.map((m) => (
+                    <div key={m.id} className="text-sm">
+                      <span className="mr-2 font-mono text-xs uppercase text-muted-foreground">
+                        {m.sender}
+                      </span>
+                      <span>{m.text}</span>
+                    </div>
                   ))}
-                </ul>
-              </div>
-            )}
+                </div>
+              </ScrollArea>
 
-            {detail.drafts.filter((d) => d.status === "pending").map((d) => (
-              <div key={d.id} className="rounded-lg border border-amber-300 bg-amber-50 p-3">
-                <h3 className="text-xs font-semibold text-amber-800">Draft reply awaiting approval</h3>
-                <p className="mt-1 text-sm">{d.text}</p>
-                <button
-                  onClick={() => void act("approve_draft", d.id)}
-                  className="mt-2 rounded-lg bg-zinc-900 px-3 py-1 text-xs font-medium text-white"
-                >
-                  Approve and send
-                </button>
-              </div>
-            ))}
-          </div>
+              {detail.decisions.length > 0 && (
+                <Card className="bg-muted/50 py-3">
+                  <CardContent className="px-4">
+                    <h3 className="text-xs font-semibold">Reason codes</h3>
+                    <ul className="mt-1 space-y-0.5 font-mono text-xs text-muted-foreground">
+                      {detail.decisions.slice(-3).map((d, i) => (
+                        <li key={i}>
+                          {d.action}: {d.reasons.join(", ") || "-"}
+                        </li>
+                      ))}
+                    </ul>
+                  </CardContent>
+                </Card>
+              )}
+
+              {detail.drafts
+                .filter((d) => d.status === "pending")
+                .map((d) => (
+                  <Card key={d.id} className="border-amber-500/40 bg-amber-500/10 py-3">
+                    <CardContent className="px-4">
+                      <h3 className="text-xs font-semibold text-amber-700 dark:text-amber-400">
+                        Draft reply awaiting approval
+                      </h3>
+                      <p className="mt-1 text-sm">{d.text}</p>
+                      <Button size="sm" className="mt-3" onClick={() => void act("approve_draft", d.id)}>
+                        Approve and send
+                      </Button>
+                    </CardContent>
+                  </Card>
+                ))}
+            </CardContent>
+          </>
         )}
-      </section>
+      </Card>
     </main>
   );
 }
 
 function PhaseBadge({ phase }: { phase: string }) {
-  const tone =
+  const variant =
     phase === "escalated" || phase === "quarantined"
-      ? "bg-red-100 text-red-800"
+      ? "destructive"
       : phase === "ready" || phase === "booked"
-        ? "bg-green-100 text-green-800"
-        : "bg-zinc-100 text-zinc-700";
-  return <span className={`rounded px-2 py-0.5 font-mono text-xs ${tone}`}>{phase}</span>;
+        ? "default"
+        : "secondary";
+  return <Badge variant={variant} className="font-mono">{phase}</Badge>;
 }
