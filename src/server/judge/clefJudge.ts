@@ -4,6 +4,7 @@ import { hashState, shuffled, type Judge, type JudgeRequest } from "../../core/j
 import type { QuestionDef } from "../../core/questions";
 import { z } from "zod";
 import { createMockJudge } from "./mockJudge";
+import { startGeneration } from "../trace/langfuse";
 
 /**
  * Clef judge: Cloudflare Workers AI decision models (clef-flash) behind the
@@ -79,7 +80,13 @@ export function createClefJudge(input: { accountId: string; apiToken: string; mo
       questions[q.id] = wire;
       unshuffles.set(q.id, unshuffle);
     }
-    const res = await fetch(endpoint, {
+    const gen = startGeneration("judge-questions", modelId, {
+      state: { lead_message: request.state.leadText, pending_assistant_question: request.state.pendingQuestion ?? "none" },
+      questionIds: request.questions.map((q) => q.id),
+    });
+    let res: Response;
+    try {
+      res = await fetch(endpoint, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${input.apiToken}`,
@@ -95,15 +102,20 @@ export function createClefJudge(input: { accountId: string; apiToken: string; mo
         },
         questions,
       }),
-    });
-    if (!res.ok) {
-      const body = await res.text();
-      throw new Error(`Cloudflare AI ${res.status}: ${body.slice(0, 300)}`);
+      });
+      if (!res.ok) {
+        const body = await res.text();
+        throw new Error(`Cloudflare AI ${res.status}: ${body.slice(0, 300)}`);
+      }
+    } catch (error) {
+      gen.fail(error);
+      throw error;
     }
     const parsed = ResponseSchema.parse(await res.json());
     const latencyMs = Date.now() - started;
     const stateHash = hashState(request.state);
     const inputTokens = parsed.result.usage?.input_tokens ?? 0;
+    gen.end(parsed.result, { input: inputTokens });
     const judgments: Judgment[] = [];
     for (const q of request.questions) {
       const a = parsed.result.answers[q.id];

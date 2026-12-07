@@ -13,6 +13,7 @@ import { nextSlots } from "../core/slots";
 import { advance, automationHalted } from "../core/thread";
 import { THRESHOLDS_V0, type ThresholdSet } from "../core/thresholds";
 import type { Storage } from "./storage/port";
+import { traceTurn } from "./trace/langfuse";
 import type { DraftInput, Writer } from "./writer/port";
 
 /**
@@ -92,6 +93,13 @@ function pendingQuestionFor(card: Scorecard): string | null {
 }
 
 export async function handleTurn(deps: OrchestratorDeps, input: TurnInput): Promise<TurnTrace> {
+  return traceTurn(
+    { externalKey: input.externalKey, channel: input.channel, text: input.text },
+    () => handleTurnInner(deps, input),
+  );
+}
+
+async function handleTurnInner(deps: OrchestratorDeps, input: TurnInput): Promise<TurnTrace> {
   const business = deps.business ?? DEFAULT_BUSINESS;
   const thresholds = deps.thresholds ?? THRESHOLDS_V0;
   const now = deps.now ?? (() => new Date());

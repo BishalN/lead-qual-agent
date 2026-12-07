@@ -28,7 +28,7 @@ export function createLlamaWriter(input: { client: LlamaClient; modelId: string 
       ].join("\n");
       void business;
       try {
-        const r = await input.client.chat({ messages: [{ role: "user", content: prompt }], maxTokens: 2048 });
+        const r = await input.client.chat({ messages: [{ role: "user", content: prompt }], maxTokens: 2048, traceName: "extract" });
         const parsed = ExtractionSchema.parse(extractJson(r.text));
         return {
           budget: parsed.budget === null ? null : { value: parsed.budget.value, evidenceQuote: parsed.budget.quote },
@@ -70,7 +70,7 @@ export function createLlamaWriter(input: { client: LlamaClient; modelId: string 
       ].join("\n");
       // Reasoning models spend most of the budget on thinking; a low cap
       // returns empty content on longer prompts (seen live on offer_slots).
-      const r = await input.client.chat({ messages: [{ role: "user", content: prompt }], maxTokens: 8192, temperature: 0.3 });
+      const r = await input.client.chat({ messages: [{ role: "user", content: prompt }], maxTokens: 8192, temperature: 0.3, traceName: "draft" });
       return r.text.trim();
     },
   };

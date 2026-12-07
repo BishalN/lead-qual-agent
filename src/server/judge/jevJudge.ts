@@ -3,6 +3,7 @@ import { summarize, type Judgment } from "../../core/judgments";
 import { hashState, shuffled, type Judge, type JudgeRequest } from "../../core/judge-port";
 import type { ChoiceQuestion, QuestionDef, ScoreQuestion } from "../../core/questions";
 import { z } from "zod";
+import { startGeneration } from "../trace/langfuse";
 
 /**
  * Jev (TypeSafe System One) judge. One POST to /v1/systemone with the state
@@ -77,21 +78,32 @@ export function createJevJudge(input: { apiKey: string; model: string }): Judge 
         questions[q.id] = wire;
         unshuffles.set(q.id, unshuffle);
       }
-      const res = await fetch("https://api.typesafe.ai/v1/systemone", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${input.apiKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ model: input.model, state: stateToWire(request), questions }),
+      const gen = startGeneration("judge-questions", input.model, {
+        state: { lead_message: request.state.leadText, pending_assistant_question: request.state.pendingQuestion ?? "none" },
+        questionIds: request.questions.map((q) => q.id),
       });
-      if (!res.ok) {
-        const body = await res.text();
-        throw new Error(`TypeSafe API ${res.status}: ${body.slice(0, 300)}`);
+      let parsed: z.infer<typeof ResponseSchema>;
+      try {
+        const res = await fetch("https://api.typesafe.ai/v1/systemone", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${input.apiKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ model: input.model, state: stateToWire(request), questions }),
+        });
+        if (!res.ok) {
+          const body = await res.text();
+          throw new Error(`TypeSafe API ${res.status}: ${body.slice(0, 300)}`);
+        }
+        parsed = ResponseSchema.parse(await res.json());
+      } catch (error) {
+        gen.fail(error);
+        throw error;
       }
-      const parsed = ResponseSchema.parse(await res.json());
       const latencyMs = Date.now() - started;
       const stateHash = hashState(request.state);
+      gen.end(parsed.answers, { input: parsed.usage.input_tokens });
       const judgments: Judgment[] = [];
       for (const q of request.questions) {
         const answer = parsed.answers[q.id];

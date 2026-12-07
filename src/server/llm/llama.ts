@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { startGeneration } from "../trace/langfuse";
 
 /**
  * Minimal client for Meta's Llama API (chat completions). Plain fetch, no
@@ -30,12 +31,32 @@ export interface ChatMessage {
 }
 
 export interface LlamaClient {
-  chat(input: { messages: ChatMessage[]; maxTokens?: number; temperature?: number }): Promise<{ text: string; inputTokens: number }>;
+  chat(input: {
+    messages: ChatMessage[];
+    maxTokens?: number;
+    temperature?: number;
+    /** Span name in the trace, e.g. "judge-questions", "extract", "draft". */
+    traceName?: string;
+  }): Promise<{ text: string; inputTokens: number }>;
 }
 
 export function createLlamaClient(input: { apiKey: string; baseUrl: string; model: string }): LlamaClient {
   return {
-    async chat({ messages, maxTokens = 4096, temperature = 0 }) {
+    async chat({ messages, maxTokens = 4096, temperature = 0, traceName }) {
+      const gen = startGeneration(traceName ?? "llm-chat", input.model, messages);
+      try {
+        return await chatOnce(gen, { messages, maxTokens, temperature });
+      } catch (error) {
+        gen.fail(error);
+        throw error;
+      }
+    },
+  };
+
+  async function chatOnce(
+    gen: ReturnType<typeof startGeneration>,
+    { messages, maxTokens, temperature }: { messages: ChatMessage[]; maxTokens: number; temperature: number },
+  ): Promise<{ text: string; inputTokens: number }> {
       const res = await fetch(`${input.baseUrl}/chat/completions`, {
         method: "POST",
         headers: {
@@ -66,9 +87,9 @@ export function createLlamaClient(input: { apiKey: string; baseUrl: string; mode
         parsed.usage?.prompt_tokens ??
         parsed.metrics?.find((m) => m.metric === "num_prompt_tokens")?.value ??
         0;
+      gen.end(text, { input: inputTokens, total: parsed.usage?.total_tokens });
       return { text, inputTokens };
-    },
-  };
+  }
 }
 
 /** Extract the first JSON object from a model response, tolerating prose around it. */

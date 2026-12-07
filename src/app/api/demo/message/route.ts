@@ -3,6 +3,7 @@ import { z } from "zod";
 import { handleTurn } from "@/server/orchestrator";
 import { makeJudge, makeSecondOpinion, makeWriter } from "@/server/factory";
 import { makeStorage } from "@/server/storage/make";
+import { flushTraces } from "@/server/trace/langfuse";
 
 const BodySchema = z.object({
   externalKey: z.string().min(1).max(200),
@@ -36,5 +37,6 @@ export async function POST(req: Request) {
       timezone: parsed.data.timezone,
     },
   );
+  await flushTraces();
   return NextResponse.json(trace);
 }

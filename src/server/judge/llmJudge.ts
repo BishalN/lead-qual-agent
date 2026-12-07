@@ -59,7 +59,7 @@ export function createLlmJudge(input: { client: LlamaClient; modelId: string }):
     async ask(request: JudgeRequest): Promise<Judgment[]> {
       const started = Date.now();
       const prompt = promptFor(request);
-      const run = () => input.client.chat({ messages: [{ role: "user", content: prompt }] });
+      const run = () => input.client.chat({ messages: [{ role: "user", content: prompt }], traceName: "judge-questions" });
       let parsed: z.infer<typeof AnswerObject>;
       let inputTokens = 0;
       try {
