@@ -53,8 +53,8 @@ export default function Home() {
             <ol className="list-decimal space-y-2 pl-5 text-sm text-muted-foreground">
               <li>The channel adapter normalises the message and dedupes by provider id.</li>
               <li>
-                Typed questions (pick-one, rate, yes/no) fan out to the judge behind one port: Jev,
-                an LLM baseline, or a deterministic mock.
+                Typed questions (pick-one, rate, yes/no) fan out to the judge behind one port: Clef,
+                Jev, an LLM baseline, or a deterministic mock.
               </li>
               <li>
                 An LLM extracts values with verbatim evidence quotes; code rejects fabricated
