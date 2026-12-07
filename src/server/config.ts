@@ -19,6 +19,11 @@ const EnvSchema = z.object({
   CF_API_TOKEN: z.string().optional(),
   CLEF_MODEL: z.string().default("clef-flash"),
   DATABASE_URL: z.string().optional(),
+  /** WhatsApp Cloud API. All four required for the webhook route to serve. */
+  WHATSAPP_VERIFY_TOKEN: z.string().optional(),
+  WHATSAPP_APP_SECRET: z.string().optional(),
+  WHATSAPP_ACCESS_TOKEN: z.string().optional(),
+  WHATSAPP_PHONE_NUMBER_ID: z.string().optional(),
 });
 
 export type AppConfig = z.infer<typeof EnvSchema> & { resolvedModelApiKey: string | undefined };
@@ -40,6 +45,10 @@ export function getConfig(): AppConfig {
       CF_API_TOKEN: process.env.CF_API_TOKEN,
       CLEF_MODEL: process.env.CLEF_MODEL,
       DATABASE_URL: process.env.DATABASE_URL,
+      WHATSAPP_VERIFY_TOKEN: process.env.WHATSAPP_VERIFY_TOKEN,
+      WHATSAPP_APP_SECRET: process.env.WHATSAPP_APP_SECRET,
+      WHATSAPP_ACCESS_TOKEN: process.env.WHATSAPP_ACCESS_TOKEN,
+      WHATSAPP_PHONE_NUMBER_ID: process.env.WHATSAPP_PHONE_NUMBER_ID,
     });
     const resolvedModelApiKey = env.MODEL_API_KEY ?? env.LLAMA_API_KEY;
     if ((env.JUDGE_BACKEND === "llm" || env.WRITER_BACKEND === "llm") && resolvedModelApiKey === undefined) {
