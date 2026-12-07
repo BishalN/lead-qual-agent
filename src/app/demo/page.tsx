@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { InfoIcon } from "lucide-react";
 import {
   Conversation,
   ConversationContent,
@@ -22,6 +23,7 @@ import {
 } from "@/components/ai-elements/reasoning";
 import { Shimmer } from "@/components/ai-elements/shimmer";
 import { Suggestion, Suggestions } from "@/components/ai-elements/suggestion";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
@@ -169,10 +171,13 @@ export default function DemoPage() {
         <Conversation className="min-h-0 flex-1">
           <ConversationContent className="gap-4 p-4">
             {entries.length === 0 && !busy && (
-              <div className="mx-auto max-w-[90%] rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-center text-xs text-amber-700 dark:text-amber-400">
-                Say hello as a lead, or tap a suggestion below. Then answer its questions, or try
-                asking for a human.
-              </div>
+              <Alert className="mx-auto max-w-[90%] border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400">
+                <InfoIcon />
+                <AlertDescription>
+                  Say hello as a lead, or tap a suggestion below. Then answer its questions, or try
+                  asking for a human.
+                </AlertDescription>
+              </Alert>
             )}
             {entries.map((m, i) =>
               m.sender === "system" ? (
