@@ -6,7 +6,7 @@ import { z } from "zod";
  */
 
 const EnvSchema = z.object({
-  JUDGE_BACKEND: z.enum(["mock", "llm", "jev"]).default("mock"),
+  JUDGE_BACKEND: z.enum(["mock", "llm", "jev", "clef"]).default("mock"),
   WRITER_BACKEND: z.enum(["mock", "llm"]).default("mock"),
   MODEL_API_KEY: z.string().optional(),
   /** Legacy alias for MODEL_API_KEY. */
@@ -15,6 +15,9 @@ const EnvSchema = z.object({
   MODEL_NAME: z.string().default("muse-spark-1.3"),
   TYPESAFE_API_KEY: z.string().optional(),
   TYPESAFE_MODEL: z.string().default("jev-1.14.0"),
+  CF_ACCOUNT_ID: z.string().optional(),
+  CF_API_TOKEN: z.string().optional(),
+  CLEF_MODEL: z.string().default("clef-flash"),
   DATABASE_URL: z.string().optional(),
 });
 
@@ -33,6 +36,9 @@ export function getConfig(): AppConfig {
       MODEL_NAME: process.env.MODEL_NAME,
       TYPESAFE_API_KEY: process.env.TYPESAFE_API_KEY,
       TYPESAFE_MODEL: process.env.TYPESAFE_MODEL,
+      CF_ACCOUNT_ID: process.env.CF_ACCOUNT_ID,
+      CF_API_TOKEN: process.env.CF_API_TOKEN,
+      CLEF_MODEL: process.env.CLEF_MODEL,
       DATABASE_URL: process.env.DATABASE_URL,
     });
     const resolvedModelApiKey = env.MODEL_API_KEY ?? env.LLAMA_API_KEY;
@@ -41,6 +47,9 @@ export function getConfig(): AppConfig {
     }
     if (env.JUDGE_BACKEND === "jev" && env.TYPESAFE_API_KEY === undefined) {
       throw new Error("JUDGE_BACKEND=jev requires TYPESAFE_API_KEY");
+    }
+    if (env.JUDGE_BACKEND === "clef" && (env.CF_ACCOUNT_ID === undefined || env.CF_API_TOKEN === undefined)) {
+      throw new Error("JUDGE_BACKEND=clef requires CF_ACCOUNT_ID and CF_API_TOKEN");
     }
     cached = { ...env, resolvedModelApiKey };
   }

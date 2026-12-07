@@ -1,5 +1,6 @@
 import { getConfig } from "./config";
 import type { Judge } from "../core/judge-port";
+import { createClefJudge } from "./judge/clefJudge";
 import { createJevJudge } from "./judge/jevJudge";
 import { createLlmJudge } from "./judge/llmJudge";
 import { createMockJudge } from "./judge/mockJudge";
@@ -17,6 +18,12 @@ export function makeJudge(): Judge {
       return createMockJudge();
     case "jev":
       return createJevJudge({ apiKey: cfg.TYPESAFE_API_KEY ?? "", model: cfg.TYPESAFE_MODEL });
+    case "clef":
+      return createClefJudge({
+        accountId: cfg.CF_ACCOUNT_ID ?? "",
+        apiToken: cfg.CF_API_TOKEN ?? "",
+        model: cfg.CLEF_MODEL,
+      });
     case "llm":
       return createLlmJudge({
         client: createLlamaClient({
