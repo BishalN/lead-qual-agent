@@ -21,3 +21,7 @@ All technical and building work in this repo follows **pstack**.
 3. Write less code. Prefer deleting or reusing over adding.
 4. Work in small, tested steps.
 5. Verify before calling it done: run the tests, run the build, look at the result.
+
+## Verification skill
+
+`.agents/skills/verify-lead-qual-agent/` is the project verification skill (pstack `/create-verification-skill` output): the `scripts/control-app.mjs` CLI, proof standards, and the feature map in `features/`. Run its `doctor` before driving, and put run evidence in `.verify/evidence/`.
