@@ -5,6 +5,7 @@ The human queue at `/inbox`: threads the agent escalated (lead asked for a human
 ## Sub-features
 
 - Thread list with state badges; per-thread detail view.
+- Pending draft actions: `Approve and send` (sends the draft into the thread) and `Reject` (marks the draft rejected, nothing sent).
 
 ## How to get to it (user POV)
 

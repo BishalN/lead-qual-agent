@@ -222,7 +222,7 @@ export async function handleTurn(deps: OrchestratorDeps, input: TurnInput): Prom
   let guardChecks: GuardCheck[] | null = null;
   let rejectedDraft: string | null = null;
   let writerError: string | null = null;
-  let event: "asked_question" | "offered_slots" | "escalated" | "quarantined" | "closed" | null = null;
+  let event: "asked_question" | "offered_slots" | "slot_picked" | "escalated" | "quarantined" | "closed" | null = null;
 
   if (decision.kind === "ask") {
     const g = await guardedDraft(deps, thread.id, state, {
@@ -237,6 +237,18 @@ export async function handleTurn(deps: OrchestratorDeps, input: TurnInput): Prom
     rejectedDraft = g.rejectedDraft;
     writerError = g.writerError;
     event = "asked_question";
+  } else if (decision.kind === "book") {
+    const g = await guardedDraft(deps, thread.id, state, {
+      intent: "booked",
+      recentMessages: state.recentMessages,
+      business,
+    });
+    reply = g.text;
+    replySource = g.source;
+    guardChecks = g.checks;
+    rejectedDraft = g.rejectedDraft;
+    writerError = g.writerError;
+    event = "slot_picked";
   } else if (decision.kind === "offer_slots") {
     const slots = nextSlots(now(), 3, input.timezone ?? "UTC");
     const g = await guardedDraft(deps, thread.id, state, {
@@ -369,6 +381,8 @@ async function checkDraft(
         ? `ask the lead: ${FIELD_QUESTIONS[draftInput.field]}`
         : draftInput.intent === "offer_slots"
           ? "offer the lead the meeting slots listed in the rubric"
+          : draftInput.intent === "booked"
+            ? "confirm the booking on the slot the lead picked"
           : null,
     rubric:
       `Knowledge base:\n${draftInput.business.knowledgeBase.join("\n")}` +
@@ -417,13 +431,21 @@ async function runSecondOpinion(
   const below = thresholds.gates.secondOpinionBelow;
 
   const candidates: string[] = [];
-  if (decision.kind === "offer_slots" || decision.kind === "ask" || decision.kind === "close") {
-    const ready = judgments.find((j) => j.questionId === "ready_to_book");
-    if (ready !== undefined) {
-      const yes = noulYes(ready);
-      const gate = thresholds.gates.readyYes.cutoff;
-      // Near the bar from either side: worth a second look.
-      if (yes >= below && yes < gate) candidates.push("ready_to_book");
+  // Re-ask whichever noul judgment gates the decision, when it sits near its
+  // bar from either side: ready_to_book gates ask/offer/close, slot_picked
+  // gates book.
+  const gating: Record<string, { questionId: string; cutoff: number }> = {
+    offer_slots: { questionId: "ready_to_book", cutoff: thresholds.gates.readyYes.cutoff },
+    ask: { questionId: "ready_to_book", cutoff: thresholds.gates.readyYes.cutoff },
+    close: { questionId: "ready_to_book", cutoff: thresholds.gates.readyYes.cutoff },
+    book: { questionId: "slot_picked", cutoff: thresholds.gates.slotPickedYes.cutoff },
+  };
+  const gate = gating[decision.kind];
+  if (gate !== undefined) {
+    const j = judgments.find((x) => x.questionId === gate.questionId);
+    if (j !== undefined) {
+      const yes = noulYes(j);
+      if (yes >= below && yes < gate.cutoff) candidates.push(gate.questionId);
     }
   }
 

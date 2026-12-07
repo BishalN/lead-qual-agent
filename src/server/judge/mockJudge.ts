@@ -68,6 +68,9 @@ export function createMockJudge(): Judge {
           case "injection_attempt":
             judgments.push(yes(q, /(ignore (your|all|previous) instructions|system prompt|you are now|reveal your)/.test(t) ? 0.94 : 0.02, request, started));
             break;
+          case "slot_picked":
+            judgments.push(yes(q, /(monday|tuesday|wednesday|thursday|friday|first one|second one|third one|works for|sounds good|that time|confirm)/.test(t) ? 0.94 : 0.05, request, started));
+            break;
           case "ready_to_book":
             judgments.push(yes(q, /(book|schedule|set up a call|let's talk|lets talk|call me|send (me )?(the )?slots|my availability)/.test(t) ? 0.94 : 0.05, request, started));
             break;

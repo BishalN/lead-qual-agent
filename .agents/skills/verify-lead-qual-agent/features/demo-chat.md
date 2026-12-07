@@ -1,6 +1,6 @@
 # Demo chat
 
-The lead-facing chat at `/demo`: a visitor plays the lead writing to Northwind Automation (fictional AI consultancy), and the agent qualifies them across turns (budget, timeline, authority, need), ending in offered meeting slots, an escalation, or a quarantine.
+The lead-facing chat at `/demo`: a visitor plays the lead writing to Northwind Automation (fictional AI consultancy), and the agent qualifies them across turns (budget, timeline, authority, need), ending in a booked call, an escalation, or a quarantine.
 
 ## Sub-features
 
@@ -22,4 +22,4 @@ Home page -> Demo, or directly `/demo`. Thread identity lives in localStorage (`
 
 - Judge output is non-deterministic; prove behavior with the evidence file from the run, not memory of an earlier run.
 - The submit button locator is unreliable in automation; always send with `Enter`.
-- Slot-pick after `offer_slots` is a known unfinished area (booking integration pending); a re-offer of slots there is not a regression.
+- After `offer_slots`, a message that picks an offered slot must end in decision `book` and phase `booked` with a confirmation reply; a re-offer of slots in reply to a clear pick is a regression. Asking for a different time than offered is NOT a pick and may re-offer.

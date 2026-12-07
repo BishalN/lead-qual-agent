@@ -200,3 +200,15 @@ describe("handleTurn (mock backends, no network)", () => {
     }
   });
 });
+
+  it("picking an offered slot books the call instead of re-offering", async () => {
+    const d = deps();
+    await handleTurn(d, { ...key("t4"), text: "We want to automate invoice processing" });
+    await handleTurn(d, { ...key("t4"), text: "Budget is $20k" });
+    await handleTurn(d, { ...key("t4"), text: "We want it in 2 weeks" });
+    await handleTurn(d, { ...key("t4"), text: "I'm the founder, let's book a call" });
+    const r = await handleTurn(d, { ...key("t4"), text: "Tuesday morning works, I'm maya@acme.co" });
+    expect(r.decision.kind).toBe("book");
+    expect(r.phase).toBe("booked");
+    expect(r.reply).toBeTruthy();
+  });

@@ -131,3 +131,45 @@ describe("decide", () => {
     expect(d.kind).toBe("ask");
   });
 });
+
+describe("slot_picked booking", () => {
+  it("books when the lead picks an offered slot on a qualified card", () => {
+    const d = decide({
+      card: qualifiedCard(),
+      judgments: [noulJudgment("slot_picked", 0.95), noulJudgment("ready_to_book", 0.95)],
+      thresholds: T,
+      draftGuardFailures: 0,
+    });
+    expect(d).toEqual({ kind: "book", reasons: ["slot_picked"] });
+  });
+
+  it("does not book below the slot_picked cutoff", () => {
+    const d = decide({
+      card: qualifiedCard(),
+      judgments: [noulJudgment("slot_picked", 0.4), noulJudgment("ready_to_book", 0.95), scoreJudgment("need_fit", { "2": 0.8, "1": 0.2 })],
+      thresholds: T,
+      draftGuardFailures: 0,
+    });
+    expect(d.kind).not.toBe("book");
+  });
+
+  it("does not book on an unqualified card", () => {
+    const d = decide({
+      card: emptyScorecard(),
+      judgments: [noulJudgment("slot_picked", 0.95)],
+      thresholds: T,
+      draftGuardFailures: 0,
+    });
+    expect(d.kind).not.toBe("book");
+  });
+
+  it("hard rules beat a slot pick", () => {
+    const d = decide({
+      card: qualifiedCard(),
+      judgments: [noulJudgment("slot_picked", 0.95), noulJudgment("asks_for_human", 0.9)],
+      thresholds: T,
+      draftGuardFailures: 0,
+    });
+    expect(d.kind).toBe("escalate");
+  });
+});

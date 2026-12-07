@@ -54,15 +54,17 @@ export function bandBudget(amountUsd: number, business: BusinessProfile): Budget
  * Returns USD amount or null when nothing parseable.
  */
 export function parseBudgetAmount(text: string): number | null {
-  const m = text.replace(/,/g, "").match(/\$\s*(\d+(?:\.\d+)?)\s*(k|m)?/i) ??
-    text.replace(/,/g, "").match(/\b(\d+(?:\.\d+)?)\s*(k|m)?\s*(?:usd|dollars|bucks)\b/i);
+  const cleaned = text.replace(/,/g, "");
+  const m = cleaned.match(/\$\s*(\d+(?:\.\d+)?)\s*(k|m)?/i) ??
+    cleaned.match(/\b(\d+(?:\.\d+)?)\s*(k|m)?\s*(?:usd|dollars|bucks)\b/i) ??
+    cleaned.match(/\b(\d+(?:\.\d+)?)\s*(k|m)\b/i);
   if (!m) return null;
   const base = Number(m[1]);
   if (!Number.isFinite(base)) return null;
   const suffix = (m[2] ?? "").toLowerCase();
-  if (suffix === "k") return base * 1000;
-  if (suffix === "m") return base * 1_000_000;
-  return base;
+  const amount = suffix === "k" ? base * 1000 : suffix === "m" ? base * 1_000_000 : base;
+  // Recurring monthly amounts are annualized: the business bands budgets per engagement.
+  return /(?:a|per|each)\s*month|monthly/i.test(text) ? amount * 12 : amount;
 }
 
 /**

@@ -8,7 +8,7 @@ import type { ScorecardField } from "../../core/scorecard";
  */
 
 export interface DraftInput {
-  intent: "ask" | "offer_slots" | "acknowledge" | "handoff_note" | "close";
+  intent: "ask" | "offer_slots" | "booked" | "acknowledge" | "handoff_note" | "close";
   field?: ScorecardField;
   slots?: readonly string[];
   recentMessages: readonly { sender: string; text: string }[];

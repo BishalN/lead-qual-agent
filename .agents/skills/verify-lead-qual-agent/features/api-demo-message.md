@@ -4,6 +4,7 @@
 
 ## Sub-features
 
+- Decision kinds: `ask`, `offer_slots`, `book` (lead picked an offered slot; phase becomes `booked`), `escalate`, `quarantine`, `close`.
 - Turn response carries: decision `{ kind, reason }`, phase, reply, `replySource`, `guardChecks` (per-question pass/fail with values), and on fallback `rejectedDraft`; on writer failure `writerError`.
 
 ## How to get to it (user POV)

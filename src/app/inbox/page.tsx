@@ -175,9 +175,14 @@ export default function InboxPage() {
                         Draft reply awaiting approval
                       </h3>
                       <p className="mt-1 text-sm">{d.text}</p>
-                      <Button size="sm" className="mt-3" onClick={() => void act("approve_draft", d.id)}>
-                        Approve and send
-                      </Button>
+                      <div className="mt-3 flex gap-2">
+                        <Button size="sm" onClick={() => void act("approve_draft", d.id)}>
+                          Approve and send
+                        </Button>
+                        <Button size="sm" variant="outline" onClick={() => void act("reject_draft", d.id)}>
+                          Reject
+                        </Button>
+                      </div>
                     </CardContent>
                   </Card>
                 ))}

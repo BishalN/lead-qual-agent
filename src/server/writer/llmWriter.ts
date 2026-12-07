@@ -48,7 +48,9 @@ export function createLlamaWriter(input: { client: LlamaClient; modelId: string 
           ? `Ask this question naturally: "${FIELD_QUESTIONS[d.field]}"`
           : d.intent === "offer_slots"
             ? `Offer these exact slots, copied verbatim: ${(d.slots ?? []).join("; ")}`
-            : d.intent === "handoff_note"
+            : d.intent === "booked"
+              ? "Confirm the booking the lead just made: thank them, restate the slot they picked from the conversation, and say a calendar invite follows by email."
+              : d.intent === "handoff_note"
               ? "Say a person from the team will take over and reply shortly."
               : d.intent === "close"
                 ? "Close the conversation politely. Do not ask anything."

@@ -47,6 +47,8 @@ export function createMockWriter(): Writer {
           return `Great, it sounds like we could genuinely help. Here are a few times for a free 30-minute discovery call: ${(d.slots ?? []).join(
             ", or ",
           )}. Do any of those work for you?`;
+        case "booked":
+          return "You're booked, thanks! I've locked in the call you picked and a calendar invite is on its way.";
         case "handoff_note":
           return "Thanks for your patience, someone from our team will take over and get back to you shortly.";
         case "close":

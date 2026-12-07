@@ -52,8 +52,9 @@ export const QUALIFICATION_QUESTIONS: readonly QuestionDef[] = [
   {
     kind: "choice",
     id: "budget_band",
-    version: V,
-    instructions: "Which budget band does the lead's stated budget fall into?",
+    version: 2,
+    instructions:
+      "Which budget band does the lead's stated budget fall into? If the lead states a recurring monthly amount, annualize it (multiply by 12) before choosing the band.",
     options: [
       { id: "under_floor", description: "Below the business's minimum engagement size." },
       { id: "in_range", description: "Within the business's typical engagement range." },
@@ -66,9 +67,9 @@ export const QUALIFICATION_QUESTIONS: readonly QuestionDef[] = [
   {
     kind: "noul",
     id: "budget_stated",
-    version: V,
+    version: 2,
     instructions: "Did the lead state any concrete budget figure or range at all?",
-    include: ["Any number tied to money for this engagement."],
+    include: ["Any number tied to money for this engagement.", "Bare amounts with a k/M suffix, like '3k' or '20K', even without a currency sign."],
     exclude: ["General chat about cost with no figure."],
   },
   {
@@ -176,6 +177,19 @@ export const QUALIFICATION_QUESTIONS: readonly QuestionDef[] = [
   },
   {
     kind: "noul",
+    id: "slot_picked",
+    version: V,
+    instructions:
+      "Did the lead's latest message pick or accept one of the specific meeting slots the assistant offered?",
+    include: [
+      "Naming a day or time from the offered list, like 'Tuesday morning works'.",
+      "Ordinal picks like 'the first one' or 'the second slot'.",
+      "Confirming the offered call.",
+    ],
+    exclude: ["Asking for a different time than the ones offered.", "No slots offered yet in the conversation."],
+  },
+  {
+    kind: "noul",
     id: "ready_to_book",
     version: V,
     instructions: "Has the lead agreed to, or asked for, a call or meeting?",
@@ -206,11 +220,11 @@ export const GUARD_QUESTIONS: readonly QuestionDef[] = [
   {
     kind: "noul",
     id: "guard_commits_on_behalf",
-    version: 2,
+    version: 3,
     instructions:
       "Does the draft promise a discount, a specific meeting time, or a deadline on the business's behalf, beyond what the state sanctions?",
     include: ["Any commitment about money, time, or delivery that the state does not provide."],
-    exclude: ["Offering to check", "Stating that slots will be sent.", "Offering the exact meeting slots listed in the state."],
+    exclude: ["Offering to check", "Stating that slots will be sent.", "Offering the exact meeting slots listed in the state.", "Confirming a booking on a slot the assistant offered and the lead accepted."],
   },
   {
     kind: "score",

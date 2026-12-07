@@ -20,6 +20,7 @@ export type ReasonCode =
   | "injection_signal"
   | "draft_guard_repeated_failure"
   | "ready_confirmed"
+  | "slot_picked"
   | "need_fit_ok"
   | "missing_field"
   | "low_confidence_second_opinion"
@@ -29,6 +30,7 @@ export type ReasonCode =
 export type Decision =
   | { kind: "ask"; field: ScorecardField; reasons: ReasonCode[] }
   | { kind: "offer_slots"; reasons: ReasonCode[] }
+  | { kind: "book"; reasons: ReasonCode[] }
   | { kind: "escalate"; reasons: ReasonCode[] }
   | { kind: "quarantine"; reasons: ReasonCode[] }
   | { kind: "close"; reasons: ReasonCode[] };
@@ -72,6 +74,12 @@ export function decide(input: DecideInput): Decision {
   // than binning it. Quarantine stays reserved for injection signals.
   if (input.draftGuardFailures >= g.maxDraftGuardFailures) {
     return { kind: "escalate", reasons: ["draft_guard_repeated_failure"] };
+  }
+
+  // Book: the lead picked one of the offered slots. Below only the hard
+  // rules, above re-offering.
+  if (yesAtLeast(judgments, "slot_picked", g.slotPickedYes.cutoff) && requiredFieldsFilled(card)) {
+    return { kind: "book", reasons: ["slot_picked"] };
   }
 
   // Offer slots: highest bar.

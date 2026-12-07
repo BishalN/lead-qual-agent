@@ -17,6 +17,8 @@ export interface ThresholdSet {
     statedYes: { cutoff: number };
     /** Offer slots: the highest bar, it is what a salesperson trusts. */
     readyYes: { cutoff: number };
+    /** Book: the lead picked an offered slot. High bar, just under readyYes. */
+    slotPickedYes: { cutoff: number };
     needFitMin: number;
     /** Hard rules: low cutoffs, a miss costs more than a false alarm. */
     hardRuleYes: { cutoff: number };
@@ -44,6 +46,7 @@ export const THRESHOLDS_V0: ThresholdSet = {
     acceptField: { metric: "top", cutoff: 0.7 },
     statedYes: { cutoff: 0.75 },
     readyYes: { cutoff: 0.9 },
+    slotPickedYes: { cutoff: 0.8 },
     needFitMin: 1,
     hardRuleYes: { cutoff: 0.55 },
     injectionYes: { cutoff: 0.6 },

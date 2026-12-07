@@ -42,3 +42,15 @@ describe("authorityFromWords", () => {
     expect(authorityFromWords("hello there")).toBeNull();
   });
 });
+
+describe("parseBudgetAmount edge cases (judge weak spots)", () => {
+  it("parses bare k-suffix amounts without a currency sign", () => {
+    expect(parseBudgetAmount("budget is 3k")).toBe(3000);
+    expect(parseBudgetAmount("we have 20K")).toBe(20000);
+  });
+  it("annualizes recurring monthly amounts", () => {
+    expect(parseBudgetAmount("$3k a month")).toBe(36000);
+    expect(parseBudgetAmount("$2k per month")).toBe(24000);
+    expect(parseBudgetAmount("3k monthly")).toBe(36000);
+  });
+});
