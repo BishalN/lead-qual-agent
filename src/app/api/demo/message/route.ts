@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { handleTurn } from "@/server/orchestrator";
-import { makeJudge, makeSecondOpinion, makeWriter } from "@/server/factory";
+import { makeCrm, makeJudge, makeSecondOpinion, makeWriter } from "@/server/factory";
 import { makeStorage } from "@/server/storage/make";
 import { flushTraces } from "@/server/trace/langfuse";
 
@@ -28,6 +28,7 @@ export async function POST(req: Request) {
       judge: makeJudge(),
       writer: makeWriter(),
       secondOpinion: makeSecondOpinion(),
+      crm: makeCrm(),
     },
     {
       externalKey: parsed.data.externalKey,

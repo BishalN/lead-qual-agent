@@ -93,3 +93,17 @@ export function createWhatsAppSender(input: { accessToken: string; phoneNumberId
     },
   };
 }
+
+/**
+ * Mock sender for WHATSAPP_MOCK mode: no Meta calls, the reply is still
+ * persisted as the thread's agent message by handleTurn, so the full
+ * WhatsApp pipeline is exercised end to end and the "sent" text is visible
+ * in the inbox UI.
+ */
+export function createMockWhatsAppSender(): ChannelSender {
+  return {
+    async send({ to, text }) {
+      console.log(`[whatsapp-mock] -> ${to}: ${text.slice(0, 120)}`);
+    },
+  };
+}

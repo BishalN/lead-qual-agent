@@ -1,10 +1,11 @@
 import { after, NextResponse } from "next/server";
 import { getConfig } from "@/server/config";
 import { handleTurn } from "@/server/orchestrator";
-import { makeJudge, makeSecondOpinion, makeWriter } from "@/server/factory";
+import { makeCrm, makeJudge, makeSecondOpinion, makeWriter } from "@/server/factory";
 import { makeStorage } from "@/server/storage/make";
 import { flushTraces } from "@/server/trace/langfuse";
 import {
+  createMockWhatsAppSender,
   createWhatsAppSender,
   parseWhatsAppInbound,
   verifyWhatsAppSignature,
@@ -49,11 +50,14 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   const cfg = whatsappConfig();
-  if (!cfg) return NextResponse.json({ error: "whatsapp not configured" }, { status: 503 });
+  const mockMode = getConfig().WHATSAPP_MOCK === "true";
+  if (!cfg && !mockMode) return NextResponse.json({ error: "whatsapp not configured" }, { status: 503 });
   const rawBody = await req.text();
-  const signature = req.headers.get("x-hub-signature-256");
-  if (!verifyWhatsAppSignature({ rawBody, signatureHeader: signature, appSecret: cfg.appSecret })) {
-    return NextResponse.json({ error: "bad signature" }, { status: 401 });
+  if (cfg) {
+    const signature = req.headers.get("x-hub-signature-256");
+    if (!verifyWhatsAppSignature({ rawBody, signatureHeader: signature, appSecret: cfg.appSecret })) {
+      return NextResponse.json({ error: "bad signature" }, { status: 401 });
+    }
   }
   let payload: unknown;
   try {
@@ -67,7 +71,9 @@ export async function POST(req: Request) {
   }
   after(async () => {
     const storage = makeStorage();
-    const sender = createWhatsAppSender({ accessToken: cfg.accessToken, phoneNumberId: cfg.phoneNumberId });
+    const sender = cfg
+      ? createWhatsAppSender({ accessToken: cfg.accessToken, phoneNumberId: cfg.phoneNumberId })
+      : createMockWhatsAppSender();
     for (const msg of inbound) {
       const seen = await storage.findMessageByProviderId("whatsapp", msg.providerMessageId);
       if (seen) continue;
@@ -77,6 +83,7 @@ export async function POST(req: Request) {
           judge: makeJudge(),
           writer: makeWriter(),
           secondOpinion: makeSecondOpinion(),
+          crm: makeCrm(),
         },
         {
           externalKey: msg.externalKey,

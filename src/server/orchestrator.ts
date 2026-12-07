@@ -13,6 +13,7 @@ import { nextSlots } from "../core/slots";
 import { advance, automationHalted } from "../core/thread";
 import { THRESHOLDS_V0, type ThresholdSet } from "../core/thresholds";
 import type { Storage } from "./storage/port";
+import type { CrmTool } from "./tools/port";
 import { traceTurn } from "./trace/langfuse";
 import type { DraftInput, Writer } from "./writer/port";
 
@@ -49,6 +50,8 @@ export interface TurnTrace {
   secondOpinionUsed: boolean;
   duplicate: boolean;
   thresholdsVersion: string;
+  /** CRM sync outcome for this turn; attempted only on close/escalate. */
+  crm: { attempted: boolean; ok: boolean; externalId: string | null; error: string | null };
 }
 
 export interface GuardCheck {
@@ -64,6 +67,7 @@ export interface OrchestratorDeps {
   judge: Judge;
   writer: Writer;
   secondOpinion: Judge | null;
+  crm?: CrmTool | null;
   business?: BusinessProfile;
   thresholds?: ThresholdSet;
   now?: () => Date;
@@ -125,6 +129,7 @@ async function handleTurnInner(deps: OrchestratorDeps, input: TurnInput): Promis
         secondOpinionUsed: false,
         duplicate: true,
         thresholdsVersion: thresholds.version,
+      crm: { attempted: false, ok: false, externalId: null, error: null },
       };
     }
   }
@@ -158,6 +163,7 @@ async function handleTurnInner(deps: OrchestratorDeps, input: TurnInput): Promis
       secondOpinionUsed: false,
       duplicate: false,
       thresholdsVersion: thresholds.version,
+      crm: { attempted: false, ok: false, externalId: null, error: null },
     };
   }
 
@@ -288,6 +294,26 @@ async function handleTurnInner(deps: OrchestratorDeps, input: TurnInput): Promis
     await storage.setPhase(thread.id, next);
   }
 
+  // CRM sync: when the thread resolves, push the outcome to the CRM. A CRM
+  // failure must never break the turn - it is recorded, not thrown.
+  const crm: TurnTrace["crm"] = { attempted: false, ok: false, externalId: null, error: null };
+  if ((event === "closed" || event === "escalated") && deps.crm != null) {
+    crm.attempted = true;
+    try {
+      const result = await deps.crm.syncLeadOutcome({
+        externalKey: input.externalKey,
+        channel: input.channel,
+        outcome: event === "closed" ? "closed" : "escalated",
+        card: reduced.card,
+        lastLeadMessage: input.text,
+      });
+      crm.ok = true;
+      crm.externalId = result.externalId;
+    } catch (err) {
+      crm.error = err instanceof Error ? err.message : String(err);
+    }
+  }
+
   if (reply !== null) {
     await storage.appendMessage({
       id: newMessageId(),
@@ -327,6 +353,7 @@ async function handleTurnInner(deps: OrchestratorDeps, input: TurnInput): Promis
     secondOpinionUsed,
     duplicate: false,
     thresholdsVersion: thresholds.version,
+    crm,
   };
 }
 

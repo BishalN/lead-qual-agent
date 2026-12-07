@@ -1,4 +1,7 @@
 import { getConfig } from "./config";
+import { createHubSpotCrm } from "./tools/hubspot";
+import { createMockCrm } from "./tools/mockCrm";
+import type { CrmTool } from "./tools/port";
 import type { Judge } from "../core/judge-port";
 import { createClefJudge } from "./judge/clefJudge";
 import { createJevJudge } from "./judge/jevJudge";
@@ -62,4 +65,17 @@ export function makeSecondOpinion(): Judge | null {
     client: createLlamaClient({ apiKey: cfg.resolvedModelApiKey, baseUrl: cfg.MODEL_API_BASE, model: cfg.MODEL_NAME }),
     modelId: cfg.MODEL_NAME,
   });
+}
+
+/** CRM tool selection: none by default; mock records in memory, hubspot needs a token. */
+export function makeCrm(): CrmTool | null {
+  const cfg = getConfig();
+  switch (cfg.CRM_BACKEND) {
+    case "none":
+      return null;
+    case "mock":
+      return createMockCrm();
+    case "hubspot":
+      return createHubSpotCrm({ accessToken: cfg.HUBSPOT_ACCESS_TOKEN ?? "" });
+  }
 }

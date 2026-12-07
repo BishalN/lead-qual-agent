@@ -24,6 +24,11 @@ const EnvSchema = z.object({
   WHATSAPP_APP_SECRET: z.string().optional(),
   WHATSAPP_ACCESS_TOKEN: z.string().optional(),
   WHATSAPP_PHONE_NUMBER_ID: z.string().optional(),
+  /** "true" lets the webhook run without Meta credentials, with a no-op sender. Demo only. */
+  WHATSAPP_MOCK: z.string().optional(),
+  /** CRM sync target: none (default), mock (recorded no-op), hubspot (requires token). */
+  CRM_BACKEND: z.enum(["none", "mock", "hubspot"]).default("none"),
+  HUBSPOT_ACCESS_TOKEN: z.string().optional(),
 });
 
 export type AppConfig = z.infer<typeof EnvSchema> & { resolvedModelApiKey: string | undefined };
@@ -49,6 +54,9 @@ export function getConfig(): AppConfig {
       WHATSAPP_APP_SECRET: process.env.WHATSAPP_APP_SECRET,
       WHATSAPP_ACCESS_TOKEN: process.env.WHATSAPP_ACCESS_TOKEN,
       WHATSAPP_PHONE_NUMBER_ID: process.env.WHATSAPP_PHONE_NUMBER_ID,
+      WHATSAPP_MOCK: process.env.WHATSAPP_MOCK,
+      CRM_BACKEND: process.env.CRM_BACKEND,
+      HUBSPOT_ACCESS_TOKEN: process.env.HUBSPOT_ACCESS_TOKEN,
     });
     const resolvedModelApiKey = env.MODEL_API_KEY ?? env.LLAMA_API_KEY;
     if ((env.JUDGE_BACKEND === "llm" || env.WRITER_BACKEND === "llm") && resolvedModelApiKey === undefined) {
@@ -59,6 +67,9 @@ export function getConfig(): AppConfig {
     }
     if (env.JUDGE_BACKEND === "clef" && (env.CF_ACCOUNT_ID === undefined || env.CF_API_TOKEN === undefined)) {
       throw new Error("JUDGE_BACKEND=clef requires CF_ACCOUNT_ID and CF_API_TOKEN");
+    }
+    if (env.CRM_BACKEND === "hubspot" && env.HUBSPOT_ACCESS_TOKEN === undefined) {
+      throw new Error("CRM_BACKEND=hubspot requires HUBSPOT_ACCESS_TOKEN");
     }
     cached = { ...env, resolvedModelApiKey };
   }
