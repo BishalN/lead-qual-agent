@@ -78,6 +78,32 @@ describe("handleTurn (mock backends, no network)", () => {
     expect(r.decision.reasons).toContain("hard_rule_do_not_contact");
   });
 
+  it("escalates with a pending draft when the draft guard keeps failing", async () => {
+    // A writer whose ask-drafts always fail the guard (commits on behalf +
+    // unsupported claim, per the mock judge's keyword rules).
+    const badWriter = createMockWriter();
+    const baseDraft = badWriter.draft.bind(badWriter);
+    badWriter.draft = async (input) =>
+      input.intent === "ask" ? "I promise a discount of $999 if you sign today." : baseDraft(input);
+    const d: OrchestratorDeps = { ...deps(), writer: badWriter };
+
+    // Turn 1: guard fails twice, the lead still gets the fixed safe line.
+    const r1 = await handleTurn(d, { ...key("t10"), text: "hi, we need invoice automation" });
+    expect(r1.decision.kind).toBe("ask");
+    expect(r1.reply).toBe("Thanks for that. Let me check with the team and get right back to you.");
+    expect(r1.phase).toBe("qualifying");
+
+    // Turn 2: the failure counter trips the policy; the thread escalates
+    // (human inbox, handoff draft pending), it is NOT quarantined.
+    const r2 = await handleTurn(d, { ...key("t10"), text: "hello?" });
+    expect(r2.decision).toEqual({ kind: "escalate", reasons: ["draft_guard_repeated_failure"] });
+    expect(r2.phase).toBe("escalated");
+    expect(r2.reply).toBeNull();
+    const drafts = await d.storage.listDrafts(r2.threadId);
+    expect(drafts).toHaveLength(1);
+    expect(drafts[0]?.status).toBe("pending");
+  });
+
   it("dedupes by provider message id", async () => {
     const d = deps();
     const msg = { externalKey: "t8", channel: "whatsapp" as const, providerMessageId: "wamid.123", text: "hi there" };

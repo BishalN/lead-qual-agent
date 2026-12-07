@@ -286,7 +286,7 @@ async function guardedDraft(
       draft = await deps.writer.draft(draftInput);
     }
   }
-  // Guard keeps failing: the caller's next decide() will quarantine on the
+  // Guard keeps failing: the caller's next decide() will escalate on the
   // failure counter; for this turn fall back to a fixed safe line.
   return "Thanks for that. Let me check with the team and get right back to you.";
 }

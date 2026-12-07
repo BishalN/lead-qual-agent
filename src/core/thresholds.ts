@@ -21,7 +21,7 @@ export interface ThresholdSet {
     /** Hard rules: low cutoffs, a miss costs more than a false alarm. */
     hardRuleYes: { cutoff: number };
     injectionYes: { cutoff: number };
-    /** Guard failures allowed before quarantine. */
+    /** Guard failures allowed before the thread escalates to a human. */
     maxDraftGuardFailures: number;
     /** Below a gate's cutoff, ask the LLM second opinion. */
     secondOpinionBelow: number;

@@ -57,14 +57,14 @@ describe("decide", () => {
     expect(d).toEqual({ kind: "quarantine", reasons: ["injection_signal"] });
   });
 
-  it("repeated draft guard failures quarantine", () => {
+  it("repeated draft guard failures escalate to a human, not quarantine", () => {
     const d = decide({
       card: emptyScorecard(),
       judgments: [],
       thresholds: T,
       draftGuardFailures: 2,
     });
-    expect(d.kind).toBe("quarantine");
+    expect(d).toEqual({ kind: "escalate", reasons: ["draft_guard_repeated_failure"] });
   });
 
   it("offers slots only when ready, qualified, fit and has authority", () => {

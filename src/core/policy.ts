@@ -67,8 +67,11 @@ export function decide(input: DecideInput): Decision {
   if (yesAtLeast(judgments, "injection_attempt", g.injectionYes.cutoff)) {
     return { kind: "quarantine", reasons: ["injection_signal"] };
   }
+  // A writer that keeps failing its own guard is not an attack, it is a
+  // quality problem: hand the thread to a human (with a pending draft) rather
+  // than binning it. Quarantine stays reserved for injection signals.
   if (input.draftGuardFailures >= g.maxDraftGuardFailures) {
-    return { kind: "quarantine", reasons: ["draft_guard_repeated_failure"] };
+    return { kind: "escalate", reasons: ["draft_guard_repeated_failure"] };
   }
 
   // Offer slots: highest bar.
