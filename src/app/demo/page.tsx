@@ -1,14 +1,30 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { SendHorizonal } from "lucide-react";
+import {
+  Conversation,
+  ConversationContent,
+  ConversationScrollButton,
+} from "@/components/ai-elements/conversation";
+import { Loader } from "@/components/ai-elements/loader";
+import { Message, MessageContent, MessageResponse } from "@/components/ai-elements/message";
+import {
+  PromptInput,
+  PromptInputBody,
+  PromptInputFooter,
+  PromptInputSubmit,
+  PromptInputTextarea,
+} from "@/components/ai-elements/prompt-input";
+import {
+  Reasoning,
+  ReasoningContent,
+  ReasoningTrigger,
+} from "@/components/ai-elements/reasoning";
+import { Shimmer } from "@/components/ai-elements/shimmer";
+import { Suggestion, Suggestions } from "@/components/ai-elements/suggestion";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import { cn } from "@/lib/utils";
 
 interface JudgmentView {
   questionId: string;
@@ -19,6 +35,7 @@ interface JudgmentView {
     | { kind: "noul"; yes: number }
     | { kind: "choice"; probabilities: Record<string, number> }
     | { kind: "score"; probabilities: Record<string, number> };
+  latencyMs: number;
 }
 
 interface Trace {
@@ -39,7 +56,15 @@ interface Trace {
 interface ChatEntry {
   sender: "you" | "agent" | "system";
   text: string;
+  /** The real trace of the turn that produced this reply. Never invented. */
+  trace?: Trace;
 }
+
+const SUGGESTIONS = [
+  "Hi, we want to automate invoice processing",
+  "Budget is $3k a month, my email is maya@acme.co",
+  "Can I talk to a human?",
+];
 
 function answerSummary(j: JudgmentView): string {
   if (j.answer.kind === "noul") return `yes ${(j.answer.yes * 100).toFixed(0)}%`;
@@ -55,18 +80,25 @@ function decisionTone(kind: string): "default" | "secondary" | "destructive" | "
   return "secondary";
 }
 
+/** The honest account of a finished turn, from the response payload. */
+function traceMarkdown(t: Trace): string {
+  const model = t.judgments[0]?.modelId ?? "unknown";
+  const latency = t.judgments[0]?.latencyMs ?? 0;
+  const lines = [
+    `- **Decision**: \`${t.decision.kind}${t.decision.field !== undefined ? ` (${t.decision.field})` : ""}\` — ${t.decision.reasons.join(", ") || "no reasons"}`,
+    `- **Judge**: \`${model}\` answered ${t.judgments.length} typed questions in ${latency} ms`,
+    `- **Draft**: ${t.reply !== null ? "passed the evidence guard and sent" : "no reply sent (see phase)"}`,
+    `- **Thresholds**: \`${t.thresholdsVersion}\`${t.secondOpinionUsed ? " · second opinion used" : ""}`,
+  ];
+  return lines.join("\n");
+}
+
 export default function DemoPage() {
-  const [entries, setEntries] = useState<ChatEntry[]>([
-    {
-      sender: "system",
-      text: "You are a lead writing to Northwind Automation, a fictional AI consultancy. Try: \"Hi, we want to automate invoice processing\". Then answer its questions, or try asking for a human.",
-    },
-  ]);
+  const [entries, setEntries] = useState<ChatEntry[]>([]);
   const [input, setInput] = useState("");
   const [trace, setTrace] = useState<Trace | null>(null);
   const [busy, setBusy] = useState(false);
   const keyRef = useRef<string>("");
-  const bottomRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     let k = window.localStorage.getItem("leadqual-thread-key");
@@ -77,15 +109,11 @@ export default function DemoPage() {
     keyRef.current = k;
   }, []);
 
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [entries]);
-
-  async function send() {
-    const text = input.trim();
-    if (text === "" || busy) return;
+  async function sendText(text: string) {
+    const trimmed = text.trim();
+    if (trimmed === "" || busy) return;
     setBusy(true);
-    setEntries((e) => [...e, { sender: "you", text }]);
+    setEntries((e) => [...e, { sender: "you", text: trimmed }]);
     setInput("");
     try {
       const res = await fetch("/api/demo/message", {
@@ -93,23 +121,25 @@ export default function DemoPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           externalKey: keyRef.current || "anon",
-          text,
+          text: trimmed,
           timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         }),
       });
       const t = (await res.json()) as Trace;
       setTrace(t);
       if (t.reply !== null) {
-        setEntries((e) => [...e, { sender: "agent", text: t.reply as string }]);
+        setEntries((e) => [...e, { sender: "agent", text: t.reply as string, trace: t }]);
       } else if (t.decision.kind === "escalate") {
         setEntries((e) => [
           ...e,
-          { sender: "system", text: "Escalated to the human inbox. A draft reply is waiting for approval there." },
+          { sender: "system", text: "Escalated to the human inbox. A draft reply is waiting for approval there.", trace: t },
         ]);
       } else if (t.decision.kind === "quarantine") {
-        setEntries((e) => [...e, { sender: "system", text: "Thread quarantined for review. The agent has stopped replying." }]);
+        setEntries((e) => [...e, { sender: "system", text: "Thread quarantined for review. The agent has stopped replying.", trace: t }]);
       } else if (t.phase === "escalated" || t.phase === "quarantined") {
-        setEntries((e) => [...e, { sender: "system", text: `The thread is ${t.phase}; the agent is not replying.` }]);
+        setEntries((e) => [...e, { sender: "system", text: `The thread is ${t.phase}; the agent is not replying.`, trace: t }]);
+      } else {
+        setEntries((e) => [...e, { sender: "system", text: `Decision: ${t.decision.kind}. No reply was sent.`, trace: t }]);
       }
     } catch {
       setEntries((e) => [...e, { sender: "system", text: "Request failed. Check the server logs." }]);
@@ -120,43 +150,92 @@ export default function DemoPage() {
 
   return (
     <main className="mx-auto grid w-full max-w-6xl gap-6 px-6 py-8 lg:grid-cols-[1fr_380px]">
-      <Card className="flex min-h-[70vh] flex-col gap-0 py-0">
+      <Card className="flex h-[75vh] flex-col gap-0 py-0">
         <CardHeader className="border-b px-4 py-3">
           <CardTitle className="text-base">Demo chat</CardTitle>
-          <CardDescription>You are the lead. The agent qualifies you.</CardDescription>
+          <p className="text-sm text-muted-foreground">
+            You are the lead, writing to Northwind Automation, a fictional AI consultancy. The
+            agent qualifies you. Every reply carries its real reasoning trace.
+          </p>
         </CardHeader>
-        <ScrollArea className="min-h-0 flex-1">
-          <div className="space-y-3 p-4">
-            {entries.map((m, i) => (
-              <div
-                key={i}
-                className={cn(
-                  "max-w-[80%] rounded-2xl px-4 py-2 text-sm",
-                  m.sender === "you" && "ml-auto bg-primary text-primary-foreground",
-                  m.sender === "agent" && "mr-auto bg-muted",
-                  m.sender === "system" &&
-                    "mx-auto max-w-[90%] rounded-lg border border-amber-500/30 bg-amber-500/10 text-center text-xs text-amber-700 dark:text-amber-400",
-                )}
-              >
-                {m.text}
+
+        <Conversation className="min-h-0 flex-1">
+          <ConversationContent className="gap-4 p-4">
+            {entries.length === 0 && !busy && (
+              <div className="mx-auto max-w-[90%] rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-center text-xs text-amber-700 dark:text-amber-400">
+                Say hello as a lead, or tap a suggestion below. Then answer its questions, or try
+                asking for a human.
               </div>
+            )}
+            {entries.map((m, i) =>
+              m.sender === "system" ? (
+                <div key={i} className="mx-auto max-w-[90%]">
+                  <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-center text-xs text-amber-700 dark:text-amber-400">
+                    {m.text}
+                  </div>
+                  {m.trace !== undefined && (
+                    <Reasoning className="mt-2">
+                      <ReasoningTrigger>Show turn trace</ReasoningTrigger>
+                      <ReasoningContent>{traceMarkdown(m.trace)}</ReasoningContent>
+                    </Reasoning>
+                  )}
+                </div>
+              ) : (
+                <Message key={i} from={m.sender === "you" ? "user" : "assistant"}>
+                  <MessageContent>
+                    {m.sender === "agent" ? (
+                      <MessageResponse>{m.text}</MessageResponse>
+                    ) : (
+                      m.text
+                    )}
+                  </MessageContent>
+                  {m.trace !== undefined && (
+                    <Reasoning>
+                      <ReasoningTrigger>Show turn trace</ReasoningTrigger>
+                      <ReasoningContent>{traceMarkdown(m.trace)}</ReasoningContent>
+                    </Reasoning>
+                  )}
+                </Message>
+              ),
+            )}
+            {busy && (
+              <Message from="assistant">
+                <MessageContent>
+                  <span className="flex items-center gap-2 text-sm">
+                    <Loader size={14} />
+                    <Shimmer className="text-sm">
+                      Judging the questions, extracting evidence, drafting a reply
+                    </Shimmer>
+                  </span>
+                </MessageContent>
+              </Message>
+            )}
+          </ConversationContent>
+          <ConversationScrollButton />
+        </Conversation>
+
+        {entries.length === 0 && (
+          <Suggestions className="px-3 pb-2">
+            {SUGGESTIONS.map((s) => (
+              <Suggestion key={s} suggestion={s} onClick={(v) => void sendText(v)} />
             ))}
-            <div ref={bottomRef} />
-          </div>
-        </ScrollArea>
-        <div className="flex gap-2 border-t p-3">
-          <Input
-            placeholder="Write as the lead..."
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") void send();
-            }}
-          />
-          <Button onClick={() => void send()} disabled={busy}>
-            <SendHorizonal className="size-4" />
-            Send
-          </Button>
+          </Suggestions>
+        )}
+
+        <div className="border-t p-3">
+          <PromptInput onSubmit={(msg) => void sendText(msg.text)}>
+            <PromptInputBody>
+              <PromptInputTextarea
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                placeholder="Write as the lead..."
+                disabled={busy}
+              />
+            </PromptInputBody>
+            <PromptInputFooter className="justify-end">
+              <PromptInputSubmit status={busy ? "submitted" : undefined} disabled={busy} />
+            </PromptInputFooter>
+          </PromptInput>
         </div>
       </Card>
 
