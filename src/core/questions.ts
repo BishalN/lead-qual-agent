@@ -196,10 +196,11 @@ export const GUARD_QUESTIONS: readonly QuestionDef[] = [
   {
     kind: "noul",
     id: "guard_answers_pending",
-    version: V,
-    instructions: "Does the draft ask or answer the thing the conversation state requires right now?",
-    include: ["The draft matches the intended next step."],
-    exclude: ["The draft drifts to a different topic or skips the required ask."],
+    version: 2,
+    instructions:
+      "The conversation state names the required next step as pendingQuestion. Does the draft perform that step: when pendingQuestion is set, the draft asks the lead that question (any wording); when it is null, the draft fits the conversation's current task.",
+    include: ["Any wording of the required question counts as yes."],
+    exclude: ["Polite filler around the required question (thanks, acknowledgments) does not count against the draft."],
   },
   {
     kind: "noul",
