@@ -160,6 +160,21 @@ describe("handleTurn (mock backends, no network)", () => {
     expect(thread?.draftGuardFailures).toBe(2);
   });
 
+  it("a writer error falls back to the safe line without counting as a guard failure", async () => {
+    const downWriter = createMockWriter();
+    downWriter.draft = async () => {
+      throw new Error("writer API down");
+    };
+    const d: OrchestratorDeps = { ...deps(), writer: downWriter };
+    const r = await handleTurn(d, { ...key("t13"), text: "Hi, we want to automate invoice processing" });
+    expect(r.reply).toBe(SAFE_LINE);
+    expect(r.replySource).toBe("fallback_safe_line");
+    const thread = await d.storage.getThread(r.threadId);
+    expect(thread?.draftGuardFailures).toBe(0);
+    // Next turn the thread is still in qualifying, not escalated.
+    expect(r.phase).toBe("qualifying");
+  });
+
   it("dedupes by provider message id", async () => {
     const d = deps();
     const msg = { externalKey: "t8", channel: "whatsapp" as const, providerMessageId: "wamid.123", text: "hi there" };

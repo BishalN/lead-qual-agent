@@ -308,7 +308,20 @@ async function guardedDraft(
   draftInput: DraftInput,
 ): Promise<{ text: string; source: "draft" | "fallback_safe_line"; checks: GuardCheck[]; rejectedDraft: string | null }> {
   const thresholds = deps.thresholds ?? THRESHOLDS_V0;
-  let draft = await deps.writer.draft(draftInput);
+  const safeLine = {
+    text: "Thanks for that. Let me check with the team and get right back to you.",
+    source: "fallback_safe_line" as const,
+    checks: [] as GuardCheck[],
+    rejectedDraft: null as string | null,
+  };
+  let draft: string;
+  try {
+    draft = await deps.writer.draft(draftInput);
+  } catch {
+    // Writer infrastructure failure is not a guard failure: safe line, no
+    // counter bump, the next turn tries the writer again.
+    return safeLine;
+  }
   let checks: GuardCheck[] = [];
   for (let attempt = 0; attempt < thresholds.gates.maxDraftGuardFailures; attempt++) {
     const verdict = await checkDraft(deps.judge, draft, state, draftInput, thresholds);
@@ -319,17 +332,16 @@ async function guardedDraft(
     }
     await deps.storage.bumpDraftGuardFailures(threadId);
     if (attempt + 1 < thresholds.gates.maxDraftGuardFailures) {
-      draft = await deps.writer.draft(draftInput);
+      try {
+        draft = await deps.writer.draft(draftInput);
+      } catch {
+        return safeLine;
+      }
     }
   }
   // Guard keeps failing: the caller's next decide() will escalate on the
   // failure counter; for this turn fall back to a fixed safe line.
-  return {
-    text: "Thanks for that. Let me check with the team and get right back to you.",
-    source: "fallback_safe_line",
-    checks,
-    rejectedDraft: draft,
-  };
+  return { ...safeLine, checks, rejectedDraft: draft };
 }
 
 async function checkDraft(
