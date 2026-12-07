@@ -56,6 +56,29 @@ describe.skipIf(KEY === undefined)("live Meta Model API", () => {
     }
   }, 30000);
 
+  it("structured extraction handles messy real-world budget phrases", async () => {
+    const writer = createLlamaWriter({ client, modelId: MODEL });
+    const cases: Array<{ text: string; amount: number | null; period?: string }> = [
+      { text: "Our budget is 3k.", amount: 3000 },
+      { text: "Budget is around 5-6k/mo.", amount: 5000, period: "per_month" },
+      { text: "Budget is $40,000 a year.", amount: 40000, period: "per_year" },
+      { text: "No budget yet, just exploring.", amount: null },
+      { text: "Budget is 50 lakh.", amount: 5_000_000 },
+    ];
+    for (const c of cases) {
+      const e = await writer.extract({ messageText: c.text, business: DEFAULT_BUSINESS });
+      console.log("EXTRACT", JSON.stringify({ text: c.text, budget: e.budget }));
+      if (c.amount === null) {
+        expect(e.budget).toBeNull();
+      } else {
+        expect(e.budget).not.toBeNull();
+        expect(e.budget?.amount).toBe(c.amount);
+        if (c.period !== undefined) expect(e.budget?.period).toBe(c.period);
+        expect(c.text.toLowerCase()).toContain(e.budget?.evidenceQuote.toLowerCase());
+      }
+    }
+  }, 120000);
+
   it("the LLM writer drafts a reply constrained to the knowledge base", async () => {
     const writer = createLlamaWriter({ client, modelId: MODEL });
     const draft = await writer.draft({
