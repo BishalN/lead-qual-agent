@@ -3,6 +3,33 @@ import { handleTurn, type OrchestratorDeps } from "@/server/orchestrator";
 import { createMemoryStorage, resetMemoryStorageForTests } from "@/server/storage/memory";
 import { createMockJudge } from "@/server/judge/mockJudge";
 import { createMockWriter } from "@/server/writer/mockWriter";
+import type { Judge } from "@/core/judge-port";
+
+const SAFE_LINE = "Thanks for that. Let me check with the team and get right back to you.";
+
+/**
+ * A judge that answers the guard questions the way a real model does: it
+ * rates guard_answers_pending HIGH when the draft addresses the pending step.
+ * The mock judge hardcodes that question low, which hid the guard's polarity
+ * bug from every unit test (a yes on answers_pending means the draft is
+ * ON-topic, and checkDraft must not treat it as a defect).
+ */
+function honestGuardJudge(): Judge {
+  const base = createMockJudge();
+  return {
+    modelId: "honest-guard-judge",
+    async ask(request) {
+      const judgments = await base.ask(request);
+      return judgments.map((j) => {
+        if (j.questionId !== "guard_answers_pending") return j;
+        const t = request.state.leadText.toLowerCase();
+        const commits = /(i promise|guarantee|discount)/.test(t);
+        const addressesPending = request.state.pendingQuestion === null || t.includes("?");
+        return { ...j, answer: { kind: "noul" as const, yes: !commits && addressesPending ? 0.95 : 0.1 } };
+      });
+    },
+  };
+}
 
 function deps(): OrchestratorDeps {
   return {
@@ -102,6 +129,19 @@ describe("handleTurn (mock backends, no network)", () => {
     const drafts = await d.storage.listDrafts(r2.threadId);
     expect(drafts).toHaveLength(1);
     expect(drafts[0]?.status).toBe("pending");
+  });
+
+  it("a clean on-topic draft passes the guard even when the judge rates it highly on-topic", async () => {
+    // Regression: checkDraft read guard_answers_pending with the wrong
+    // polarity, so a real judge honestly rating a good draft 0.95 on-topic
+    // failed the guard and the lead got the safe fallback line every time.
+    const d: OrchestratorDeps = { ...deps(), judge: honestGuardJudge() };
+    const r = await handleTurn(d, { ...key("t11"), text: "Hi, we want to automate invoice processing" });
+    expect(r.decision.kind).toBe("ask");
+    expect(r.reply).toContain("budget");
+    expect(r.reply).not.toBe(SAFE_LINE);
+    const thread = await d.storage.getThread(r.threadId);
+    expect(thread?.draftGuardFailures).toBe(0);
   });
 
   it("dedupes by provider message id", async () => {
