@@ -140,6 +140,8 @@ describe("handleTurn (mock backends, no network)", () => {
     expect(r.decision.kind).toBe("ask");
     expect(r.reply).toContain("budget");
     expect(r.reply).not.toBe(SAFE_LINE);
+    expect(r.guardChecks).toHaveLength(4);
+    expect(r.guardChecks?.every((c) => c.pass)).toBe(true);
     const thread = await d.storage.getThread(r.threadId);
     expect(thread?.draftGuardFailures).toBe(0);
   });
@@ -152,6 +154,8 @@ describe("handleTurn (mock backends, no network)", () => {
     const d: OrchestratorDeps = { ...deps(), writer: driftyWriter };
     const r = await handleTurn(d, { ...key("t12"), text: "Hi, we want to automate invoice processing" });
     expect(r.reply).toBe(SAFE_LINE);
+    const failed = r.guardChecks?.filter((c) => !c.pass).map((c) => c.questionId);
+    expect(failed).toContain("guard_answers_pending");
     const thread = await d.storage.getThread(r.threadId);
     expect(thread?.draftGuardFailures).toBe(2);
   });

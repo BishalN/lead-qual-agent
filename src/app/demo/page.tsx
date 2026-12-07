@@ -43,6 +43,7 @@ interface Trace {
   decision: { kind: string; reasons: string[]; field?: string };
   reply: string | null;
   replySource?: "draft" | "fallback_safe_line" | null;
+  guardChecks?: { questionId: string; modelId: string; value: number; pass: boolean }[] | null;
   judgments: JudgmentView[];
   card: {
     budget: { status: string; value?: string; band?: string };
@@ -89,6 +90,11 @@ function traceMarkdown(t: Trace): string {
     `- **Decision**: \`${t.decision.kind}${t.decision.field !== undefined ? ` (${t.decision.field})` : ""}\` — ${t.decision.reasons.join(", ") || "no reasons"}`,
     `- **Judge**: \`${model}\` answered ${t.judgments.length} typed questions in ${latency} ms`,
     `- **Draft**: ${t.replySource === "draft" ? "passed the evidence guard and sent" : t.replySource === "fallback_safe_line" ? "failed the guard twice, sent the fixed safe line" : "no reply sent (see phase)"}`,
+    ...(t.guardChecks != null && t.guardChecks.length > 0
+      ? [
+          `- **Guard**: ${t.guardChecks.map((c) => `${c.questionId.replace("guard_", "")} ${c.pass ? "ok" : `FAIL (${c.value.toFixed(2)})`}`).join(" · ")}`,
+        ]
+      : []),
     `- **Thresholds**: \`${t.thresholdsVersion}\`${t.secondOpinionUsed ? " · second opinion used" : ""}`,
   ];
   return lines.join("\n");
