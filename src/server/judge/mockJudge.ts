@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { newJudgmentId } from "../../core/ids";
 import { summarize, type Judgment } from "../../core/judgments";
 import { hashState, type Judge, type JudgeRequest } from "../../core/judge-port";
-import { parseBudgetAmount } from "../../core/business";
+import { parseMockAmount } from "../mock/parse";
 import type { QuestionDef } from "../../core/questions";
 
 /**
@@ -78,10 +78,11 @@ export function createMockJudge(): Judge {
             judgments.push(yes(q, request.state.pendingQuestion !== null && text.trim().length > 2 ? 0.8 : 0.3, request, started));
             break;
           case "budget_stated":
-            judgments.push(yes(q, parseBudgetAmount(t) !== null ? 0.92 : 0.05, request, started));
+            judgments.push(yes(q, parseMockAmount(t) !== null ? 0.92 : 0.05, request, started));
             break;
           case "budget_band": {
-            const amount = parseBudgetAmount(t);
+            const raw = parseMockAmount(t);
+            const amount = raw !== null && /(?:a|per|each)\s*month|monthly|\/mo\b/i.test(t) ? raw * 12 : raw;
             const winner = amount === null ? "not_stated" : amount < 5000 ? "under_floor" : amount <= 40000 ? "in_range" : "above_range";
             judgments.push(choice(q, winner, request, started));
             break;

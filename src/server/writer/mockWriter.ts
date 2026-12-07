@@ -1,11 +1,12 @@
-import { parseBudgetAmount } from "../../core/business";
 import { EMPTY_EXTRACTION, type Extraction } from "../../core/reduce";
+import { mockAuthority, mockTimelineDays, parseMockAmount } from "../mock/parse";
 import { FIELD_QUESTIONS, type DraftInput, type Writer } from "./port";
 
 /**
- * Template writer for local dev and tests. Extraction is code (regex), so
- * evidence quotes are real substrings by construction. Drafts are templates:
- * no model, fully deterministic.
+ * Template writer for local dev and tests. Extraction mimics the LLM's
+ * structured output with deterministic regexes, so evidence quotes are real
+ * substrings by construction. Drafts are templates: no model, fully
+ * deterministic.
  */
 
 const EMAIL_RE = /[\w.+-]+@[\w-]+\.[\w.]+/;
@@ -21,17 +22,36 @@ export function createMockWriter(): Writer {
   return {
     async extract({ messageText }): Promise<Extraction> {
       const budgetMatch =
-        findQuote(messageText, /\$\s?\d[\d,]*(?:\.\d+)?\s?[kKmM]?/) ??
+        findQuote(messageText, /\$\s?\d[\d,]*(?:\.\d+)?\s?[kKmM]?(?:\s?(?:usd|dollars|bucks))?(?:\s?(?:a|per|each)\s?month|\s?monthly|\/mo)?/i) ??
         findQuote(messageText, /\b\d[\d,]*(?:\.\d+)?\s?[kKmM]?\s?(?:usd|dollars|bucks)\b/i);
       const timelineMatch = findQuote(
         messageText,
         /\b(asap|urgent|this week|next week|this month|next month|this quarter|next quarter|next year|in \d+ (?:days?|weeks?|months?)|20\d{2}-\d{2}-\d{2})\b/i,
       );
       const contactMatch = findQuote(messageText, EMAIL_RE) ?? findQuote(messageText, PHONE_RE);
+      const authorityBand = mockAuthority(messageText);
       const out: Extraction = {
-        budget: budgetMatch !== null && parseBudgetAmount(budgetMatch.value) !== null ? budgetMatch : null,
-        timeline: timelineMatch,
+        budget:
+          budgetMatch !== null && parseMockAmount(budgetMatch.value) !== null
+            ? {
+                ...budgetMatch,
+                amount: parseMockAmount(budgetMatch.value) as number,
+                period: /(?:a|per|each)\s?month|monthly|\/mo/i.test(budgetMatch.value)
+                  ? "per_month"
+                  : /year|annual/i.test(budgetMatch.value)
+                    ? "per_year"
+                    : "one_time",
+              }
+            : null,
+        timeline:
+          timelineMatch !== null && mockTimelineDays(timelineMatch.value) !== null
+            ? { ...timelineMatch, daysFromNow: mockTimelineDays(timelineMatch.value) as number }
+            : null,
         contact: contactMatch,
+        authority:
+          authorityBand !== null
+            ? { value: authorityBand, evidenceQuote: messageText, band: authorityBand }
+            : null,
       };
       void EMPTY_EXTRACTION;
       return out;

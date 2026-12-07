@@ -1,19 +1,15 @@
-import {
-  authorityFromWords,
-  bandBudget,
-  bandTimeline,
-  parseBudgetAmount,
-  type BusinessProfile,
-} from "./business";
+import { bandBudget, bandTimelineDays, type BusinessProfile } from "./business";
 import { newJudgmentId, type JudgmentId, type MessageId } from "./ids";
 import { noulYes, type Judgment } from "./judgments";
-import type { Scorecard } from "./scorecard";
+import type { AuthorityBand, Scorecard } from "./scorecard";
 import type { ThresholdSet } from "./thresholds";
 
 /**
  * Extraction: values the LLM pulled from the lead's message, each with the
- * exact quote it came from. Code verifies every quote is a substring of the
- * message before any value touches the scorecard.
+ * exact quote it came from. The LLM returns structured fields (amount,
+ * period, day distance, authority band); code verifies every quote is a
+ * substring of the message and does the banding, so the model never does
+ * arithmetic that decides anything.
  */
 
 export interface ExtractedValue {
@@ -21,13 +17,30 @@ export interface ExtractedValue {
   evidenceQuote: string;
 }
 
-export interface Extraction {
-  budget: ExtractedValue | null;
-  timeline: ExtractedValue | null;
-  contact: ExtractedValue | null;
+export type BudgetPeriod = "one_time" | "per_month" | "per_year";
+
+export interface ExtractedBudget extends ExtractedValue {
+  /** Plain number in the message's currency, units expanded (3k -> 3000, 50 lakh -> 5000000). */
+  amount: number;
+  period: BudgetPeriod;
 }
 
-export const EMPTY_EXTRACTION: Extraction = { budget: null, timeline: null, contact: null };
+export interface ExtractedTimeline extends ExtractedValue {
+  daysFromNow: number;
+}
+
+export interface ExtractedAuthority extends ExtractedValue {
+  band: AuthorityBand;
+}
+
+export interface Extraction {
+  budget: ExtractedBudget | null;
+  timeline: ExtractedTimeline | null;
+  contact: ExtractedValue | null;
+  authority: ExtractedAuthority | null;
+}
+
+export const EMPTY_EXTRACTION: Extraction = { budget: null, timeline: null, contact: null, authority: null };
 
 export function normalizeForMatch(s: string): string {
   return s.toLowerCase().replace(/\s+/g, " ").trim();
@@ -36,11 +49,16 @@ export function normalizeForMatch(s: string): string {
 /** The spec's hard rule: reject any value whose quote is not in the message. */
 export function verifyEvidence(extraction: Extraction, messageText: string): Extraction {
   const haystack = normalizeForMatch(messageText);
-  const check = (v: ExtractedValue | null): ExtractedValue | null => {
+  const check = <T extends ExtractedValue>(v: T | null): T | null => {
     if (v === null) return null;
     return haystack.includes(normalizeForMatch(v.evidenceQuote)) ? v : null;
   };
-  return { budget: check(extraction.budget), timeline: check(extraction.timeline), contact: check(extraction.contact) };
+  return {
+    budget: check(extraction.budget),
+    timeline: check(extraction.timeline),
+    contact: check(extraction.contact),
+    authority: check(extraction.authority),
+  };
 }
 
 export interface ReduceInput {
@@ -84,6 +102,7 @@ export function reduceScorecard(input: ReduceInput): ReduceResult {
     ["budget", input.extraction.budget, verified.budget],
     ["timeline", input.extraction.timeline, verified.timeline],
     ["contact", input.extraction.contact, verified.contact],
+    ["authority", input.extraction.authority, verified.authority],
   ] as const) {
     if (before !== null && after === null) rejectedEvidence.push(field);
   }
@@ -95,12 +114,14 @@ export function reduceScorecard(input: ReduceInput): ReduceResult {
   };
 
   if (card.budget.status === "open" && verified.budget !== null) {
-    const amount = parseBudgetAmount(verified.budget.value);
-    if (amount !== null && gateAccepts(input.judgments, "budget_band", "budget_stated", input.thresholds)) {
+    if (gateAccepts(input.judgments, "budget_band", "budget_stated", input.thresholds)) {
+      // Recurring monthly budgets are annualized: bands are per engagement.
+      const engagementAmount =
+        verified.budget.period === "per_month" ? verified.budget.amount * 12 : verified.budget.amount;
       card.budget = {
         status: "filled",
         value: verified.budget.value,
-        band: bandBudget(amount, input.business),
+        band: bandBudget(engagementAmount, input.business),
         evidenceQuote: verified.budget.evidenceQuote,
         messageId: input.messageId,
         judgmentId: mintCodeJudgment(),
@@ -113,7 +134,7 @@ export function reduceScorecard(input: ReduceInput): ReduceResult {
       card.timeline = {
         status: "filled",
         value: verified.timeline.value,
-        band: bandTimeline(verified.timeline.value, input.now),
+        band: bandTimelineDays(verified.timeline.daysFromNow),
         evidenceQuote: verified.timeline.evidenceQuote,
         messageId: input.messageId,
         judgmentId: mintCodeJudgment(),
@@ -121,25 +142,19 @@ export function reduceScorecard(input: ReduceInput): ReduceResult {
     }
   }
 
-  if (card.authority.status === "open") {
-    // Authority fills only from role words verified in the message text, the
-    // same evidence standard as the other fields. A bare judgment cannot
-    // fill it: clef once answered decision_maker at p>=0.7 on "We want it in
+  if (card.authority.status === "open" && verified.authority !== null) {
+    // Authority fills only from a quote-verified extraction, the same
+    // evidence standard as the other fields. A bare judgment cannot fill
+    // it: clef once answered decision_maker at p>=0.7 on "We want it in
     // 2 weeks", which closed a hot thread with nothing_to_ask.
-    const authorityJ = input.judgments.find((j) => j.questionId === "authority");
-    if (authorityJ !== undefined) {
-      const fromWords = authorityFromWords(input.messageText);
-      if (fromWords !== null) {
-        card.authority = {
-          status: "filled",
-          value: fromWords,
-          band: fromWords,
-          evidenceQuote: "",
-          messageId: input.messageId,
-          judgmentId: authorityJ.id,
-        };
-      }
-    }
+    card.authority = {
+      status: "filled",
+      value: verified.authority.value,
+      band: verified.authority.band,
+      evidenceQuote: verified.authority.evidenceQuote,
+      messageId: input.messageId,
+      judgmentId: mintCodeJudgment(),
+    };
   }
 
   if (card.contact.status === "open" && verified.contact !== null) {

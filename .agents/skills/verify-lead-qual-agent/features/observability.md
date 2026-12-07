@@ -17,3 +17,7 @@ Every turn and every LLM call is traced to Langfuse when `LANGFUSE_PUBLIC_KEY` a
 
 - Without keys: `npm run test` (mock backends, tracing passthrough).
 - With keys: send a turn via `control-app.mjs drive`, then open the Langfuse project -> Tracing -> `lead-turn` trace; generations nest under it; Sessions view groups by thread key.
+
+## Structured extraction (Dec 7)
+
+Extraction (`writer.extract`) returns typed fields, not loose phrases: budget {amount, period}, timeline {daysFromNow}, contact, authority {band}, each with an evidence quote. Code verifies quotes and does all banding (reduce.ts, business.ts bandBudget/bandTimelineDays). One retry on schema failure, then fields stay open. The mock judge/writer keep tiny regexes (src/server/mock/parse.ts) for offline dev only.
