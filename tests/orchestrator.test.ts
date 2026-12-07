@@ -144,6 +144,18 @@ describe("handleTurn (mock backends, no network)", () => {
     expect(thread?.draftGuardFailures).toBe(0);
   });
 
+  it("the guard still rejects a drifting draft that skips the pending ask", async () => {
+    const driftyWriter = createMockWriter();
+    const baseDraft = driftyWriter.draft.bind(driftyWriter);
+    driftyWriter.draft = async (input) =>
+      input.intent === "ask" ? "Our team has been doing this work for years." : baseDraft(input);
+    const d: OrchestratorDeps = { ...deps(), writer: driftyWriter };
+    const r = await handleTurn(d, { ...key("t12"), text: "Hi, we want to automate invoice processing" });
+    expect(r.reply).toBe(SAFE_LINE);
+    const thread = await d.storage.getThread(r.threadId);
+    expect(thread?.draftGuardFailures).toBe(2);
+  });
+
   it("dedupes by provider message id", async () => {
     const d = deps();
     const msg = { externalKey: "t8", channel: "whatsapp" as const, providerMessageId: "wamid.123", text: "hi there" };

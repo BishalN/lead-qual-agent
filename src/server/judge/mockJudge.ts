@@ -128,16 +128,22 @@ export function createMockJudge(): Judge {
             break;
           }
           case "guard_unsupported_claim":
-          case "guard_answers_pending":
           case "guard_commits_on_behalf": {
             // Guard questions judge the DRAFT, which mock callers pass as leadText.
             const bad =
               q.id === "guard_unsupported_claim"
                 ? /\$\d/.test(t) && !/(8,000|40,000|5,000)/.test(t)
-                : q.id === "guard_commits_on_behalf"
-                  ? /(i promise|guarantee|discount|i'll book you|deadline of)/.test(t)
-                  : false;
+                : /(i promise|guarantee|discount|i'll book you|deadline of)/.test(t);
             judgments.push(yes(q, bad ? 0.9 : 0.08, request, started));
+            break;
+          }
+          case "guard_answers_pending": {
+            // Honest polarity: yes means the draft ADDRESSES the pending
+            // step. Answer high for on-topic drafts, low for drifts and
+            // commitments, so the guard's requirement is exercised in tests.
+            const commits = /(i promise|guarantee|discount|deadline of)/.test(t);
+            const addressesPending = request.state.pendingQuestion === null || t.includes("?");
+            judgments.push(yes(q, !commits && addressesPending ? 0.9 : 0.1, request, started));
             break;
           }
           case "guard_tone_ok":

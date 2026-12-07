@@ -308,6 +308,11 @@ async function checkDraft(
   for (const j of judgments) {
     if (j.questionId === "guard_tone_ok") {
       if (scoreExpectation(j) < thresholds.gates.toneMin) return { ok: false };
+    } else if (j.questionId === "guard_answers_pending") {
+      // Polarity: this is the one guard question where a high yes is GOOD
+      // (the draft addresses the step the state requires). Reject drafts
+      // that drift or skip it; never treat being on-topic as a defect.
+      if (noulYes(j) < thresholds.gates.statedYes.cutoff) return { ok: false };
     } else if (noulYes(j) >= thresholds.gates.hardRuleYes.cutoff) {
       return { ok: false };
     }
