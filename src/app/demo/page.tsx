@@ -102,11 +102,19 @@ function traceMarkdown(t: Trace): string {
   return lines.join("\n");
 }
 
+const LOADING_LINES = [
+  "Judging the questions, extracting evidence, drafting a reply",
+  "Reading your message and weighing it up",
+  "Checking the evidence, then drafting a reply",
+  "Thinking it through and writing a reply",
+];
+
 export default function DemoPage() {
   const [entries, setEntries] = useState<ChatEntry[]>([]);
   const [input, setInput] = useState("");
   const [trace, setTrace] = useState<Trace | null>(null);
   const [busy, setBusy] = useState(false);
+  const [loadingLine, setLoadingLine] = useState(LOADING_LINES[0]);
   const keyRef = useRef<string>("");
 
   useEffect(() => {
@@ -122,6 +130,10 @@ export default function DemoPage() {
     const trimmed = text.trim();
     if (trimmed === "" || busy) return;
     setBusy(true);
+    setLoadingLine((prev) => {
+      const others = LOADING_LINES.filter((l) => l !== prev);
+      return others[Math.floor(Math.random() * others.length)];
+    });
     setEntries((e) => [...e, { sender: "you", text: trimmed }]);
     setInput("");
     try {
@@ -171,7 +183,7 @@ export default function DemoPage() {
         <Conversation className="min-h-0 flex-1">
           <ConversationContent className="gap-4 p-4">
             {entries.length === 0 && !busy && (
-              <Alert className="mx-auto max-w-[90%] border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400">
+              <Alert className="mx-auto max-w-[90%]">
                 <InfoIcon />
                 <AlertDescription>
                   Say hello as a lead, or tap a suggestion below. Then answer its questions, or try
@@ -215,9 +227,7 @@ export default function DemoPage() {
                 <MessageContent>
                   <span className="flex items-center gap-2 text-sm">
                     <Loader size={14} />
-                    <Shimmer className="text-sm">
-                      Judging the questions, extracting evidence, drafting a reply
-                    </Shimmer>
+                    <Shimmer className="text-sm">{loadingLine}</Shimmer>
                   </span>
                 </MessageContent>
               </Message>
