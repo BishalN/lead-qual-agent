@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { createMemoryStorage } from "@/server/storage/memory";
+import { makeStorage } from "@/server/storage/make";
 import { advance } from "@/core/thread";
 import { newMessageId, asDraftId, asThreadId } from "@/core/ids";
 
@@ -16,7 +16,7 @@ export async function POST(req: Request) {
   if (!parsed.success) {
     return NextResponse.json({ error: "invalid body" }, { status: 400 });
   }
-  const storage = createMemoryStorage();
+  const storage = makeStorage();
   const threadId = asThreadId(parsed.data.threadId);
   const thread = await storage.getThread(threadId);
   if (thread === null) return NextResponse.json({ error: "not found" }, { status: 404 });

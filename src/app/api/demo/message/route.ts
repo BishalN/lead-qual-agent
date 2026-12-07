@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { handleTurn } from "@/server/orchestrator";
 import { makeJudge, makeSecondOpinion, makeWriter } from "@/server/factory";
-import { createMemoryStorage } from "@/server/storage/memory";
+import { makeStorage } from "@/server/storage/make";
 
 const BodySchema = z.object({
   externalKey: z.string().min(1).max(200),
@@ -23,7 +23,7 @@ export async function POST(req: Request) {
   }
   const trace = await handleTurn(
     {
-      storage: createMemoryStorage(),
+      storage: makeStorage(),
       judge: makeJudge(),
       writer: makeWriter(),
       secondOpinion: makeSecondOpinion(),

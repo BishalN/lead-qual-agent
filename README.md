@@ -34,7 +34,7 @@ src/core/         pure domain: no I/O, no framework, fully unit-tested
 src/server/
   judge/            Judge port implementations: jev, llm, mock
   writer/           Writer port implementations: llm (Meta Model API), mock
-  storage/          Storage port: in-memory now, Postgres schema committed
+  storage/          Storage port: in-memory, or Postgres when DATABASE_URL is set
   orchestrator.ts   the turn pipeline; the only place the pieces meet
 src/app/            Next.js: /demo chat, /inbox human inbox, /api routes
 tests/              unit + orchestrator tests (no network)
@@ -65,7 +65,7 @@ Tests: `npx vitest run` (unit), `MODEL_API_KEY=... npx vitest run tests/live` (l
 | `MODEL_NAME` | `muse-spark-1.3` | reasoning model; keep token headroom |
 | `TYPESAFE_API_KEY` | - | needed for `JUDGE_BACKEND=jev` |
 | `TYPESAFE_MODEL` | `jev-1.14.0` | pinned version id, not the moving alias |
-| `DATABASE_URL` | - | Postgres adapter lands next; schema in `db/schema.sql` |
+| `DATABASE_URL` | - | Postgres connection string; when set, storage uses the Postgres adapter (`db/schema.sql` DDL auto-applies) |
 
 The mock backends are keyword-driven and deterministic. They exist for local
 dev and tests; their probabilities are chosen by code and are not a stand-in
@@ -80,6 +80,6 @@ provider-id dedupe. Known tuning item: with the LLM judge, the draft guard is
 strict and turns can fall back to the safe line; thresholds are placeholders
 until the eval harness fits them.
 
-Next, in order: the eval harness (`eval/README.md`), the Postgres adapter,
+Next, in order: the eval harness (`eval/README.md`),
 Jev behind the port once a TypeSafe key is available, the WhatsApp channel
 adapter, then the HubSpot outbox.

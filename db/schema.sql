@@ -1,5 +1,6 @@
--- Postgres schema for the storage adapter (next milestone).
--- The in-memory adapter implements the same Storage port today.
+-- Postgres schema for the storage adapter, selected by DATABASE_URL.
+-- src/server/storage/postgres.ts embeds an executable copy of this DDL;
+-- keep the two in sync.
 
 create table if not exists leads (
   id text primary key,
@@ -17,7 +18,8 @@ create table if not exists threads (
   draft_guard_failures int not null default 0,
   human_assignee text,
   created_at timestamptz not null,
-  updated_at timestamptz not null
+  updated_at timestamptz not null,
+  unique (lead_id)
 );
 
 create table if not exists messages (
