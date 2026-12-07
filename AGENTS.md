@@ -1,17 +1,23 @@
-<!-- BEGIN:nextjs-agent-rules -->
+# AGENTS.md
 
-## This is NOT the Next.js you know
+Lead qualification agent. Next.js + TypeScript, deployed on Vercel.
 
-This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+## pstack: how technical work is done here
 
-This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+All technical and building work in this repo follows **pstack**.
 
-<!-- END:nextjs-agent-rules -->
+- Source: https://github.com/cursor/plugins/tree/main/pstack
+- Pinned at commit `dc596cc` (v0.15.51). See `.agents/pstack/VENDORED.md` for provenance and how to update.
+- A full vendored copy lives in `.agents/pstack/`. Read the relevant playbook or skill there **before starting**:
+  - Playbooks: `.agents/pstack/skills/poteto-mode/playbooks/` (feature, bug-fix, refactoring, investigation, prototype, opening-a-pr, multi-phase-plan)
+  - Skills: `.agents/pstack/skills/<name>/SKILL.md`
+  - Guide: `.agents/pstack/docs/guide/`
+- If `.agents/pstack/` is missing, clone https://github.com/cursor/plugins to a temp dir and read `pstack/` there at the pinned commit.
 
-<!-- BEGIN:nextjs-agent-upgrade -->
+## Core rules (always on)
 
-## Next.js upgrade reminders
-
-Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
-
-<!-- END:nextjs-agent-upgrade -->
+1. Inspect and ground first: read the actual code and data before proposing anything.
+2. Root-cause with evidence; no fixes built on guesses.
+3. Write less code. Prefer deleting or reusing over adding.
+4. Work in small, tested steps.
+5. Verify before calling it done: run the tests, run the build, look at the result.
