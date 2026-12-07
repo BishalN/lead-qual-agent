@@ -355,7 +355,11 @@ async function checkDraft(
     leadText: draft,
     recentMessages: state.recentMessages,
     pendingQuestion: draftInput.intent === "ask" && draftInput.field !== undefined ? draftInput.field : null,
-    rubric: `Knowledge base:\n${draftInput.business.knowledgeBase.join("\n")}`,
+    rubric:
+      `Knowledge base:\n${draftInput.business.knowledgeBase.join("\n")}` +
+      (draftInput.intent === "offer_slots" && draftInput.slots !== undefined
+        ? `\nSanctioned meeting slots (provided by the business, offer them verbatim):\n${draftInput.slots.join("\n")}`
+        : ""),
   };
   const judgments = await judge.ask({ state: guardState, questions: GUARD_QUESTIONS, seed: 7 });
   const checks: GuardCheck[] = judgments.map((j) => {

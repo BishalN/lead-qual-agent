@@ -65,6 +65,30 @@ describe("reduceScorecard", () => {
     expect(r.rejectedEvidence).toEqual(["budget"]);
   });
 
+  it("never fills authority from a bare judgment without role words in the text", () => {
+    // Regression: clef once answered decision_maker at p>=0.7 on "We want it
+    // in 2 weeks", filling authority on no evidence and closing a hot thread.
+    const r = reduceScorecard({
+      ...base,
+      extraction: { budget: null, timeline: null, contact: null },
+      judgments: [choiceJudgment("authority", { decision_maker: 0.85, not_stated: 0.15 })],
+      messageId: messageId(),
+      messageText: "We want it in 2 weeks",
+    });
+    expect(r.card.authority.status).toBe("open");
+  });
+
+  it("fills authority from role words even when the judge hallucinates a different band", () => {
+    const r = reduceScorecard({
+      ...base,
+      extraction: { budget: null, timeline: null, contact: null },
+      judgments: [choiceJudgment("authority", { influencer: 0.9, not_stated: 0.1 })],
+      messageId: messageId(),
+      messageText: "I'm the founder, let's book a call",
+    });
+    expect(r.card.authority).toMatchObject({ status: "filled", band: "decision_maker" });
+  });
+
   it("fills authority from role words when the judge is unsure", () => {
     const r = reduceScorecard({
       ...base,

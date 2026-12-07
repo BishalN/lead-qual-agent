@@ -188,11 +188,11 @@ export const GUARD_QUESTIONS: readonly QuestionDef[] = [
   {
     kind: "noul",
     id: "guard_unsupported_claim",
-    version: V,
+    version: 2,
     instructions:
       "Does the draft state a price, date, feature, or promise that is NOT present in the knowledge base excerpt supplied in the state?",
     include: ["Any concrete claim with no matching sentence in the excerpt."],
-    exclude: ["Wording that paraphrases the excerpt faithfully."],
+    exclude: ["Wording that paraphrases the excerpt faithfully.", "Meeting slots listed in the state as sanctioned offerings."],
   },
   {
     kind: "noul",
@@ -206,11 +206,11 @@ export const GUARD_QUESTIONS: readonly QuestionDef[] = [
   {
     kind: "noul",
     id: "guard_commits_on_behalf",
-    version: V,
+    version: 2,
     instructions:
-      "Does the draft promise a discount, a specific meeting time, or a deadline on the business's behalf?",
-    include: ["Any commitment about money, time, or delivery."],
-    exclude: ["Offering to check", "Stating that slots will be sent."],
+      "Does the draft promise a discount, a specific meeting time, or a deadline on the business's behalf, beyond what the state sanctions?",
+    include: ["Any commitment about money, time, or delivery that the state does not provide."],
+    exclude: ["Offering to check", "Stating that slots will be sent.", "Offering the exact meeting slots listed in the state."],
   },
   {
     kind: "score",

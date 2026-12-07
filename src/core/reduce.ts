@@ -5,9 +5,8 @@ import {
   parseBudgetAmount,
   type BusinessProfile,
 } from "./business";
-import type { AuthorityBand } from "./scorecard";
 import { newJudgmentId, type JudgmentId, type MessageId } from "./ids";
-import { choiceWinner, noulYes, type Judgment } from "./judgments";
+import { noulYes, type Judgment } from "./judgments";
 import type { Scorecard } from "./scorecard";
 import type { ThresholdSet } from "./thresholds";
 
@@ -76,12 +75,6 @@ function gateAccepts(judgments: readonly Judgment[], choiceId: string, statedId:
  * judge pair (choice + companion noul) clears its gate AND the evidence quote
  * verifies in code. Amounts and dates are parsed and bucketed by code.
  */
-const AUTHORITY_BANDS: readonly AuthorityBand[] = ["decision_maker", "shares_decision", "influencer", "no_role"];
-
-function isAuthorityBand(x: string): x is AuthorityBand {
-  return (AUTHORITY_BANDS as readonly string[]).includes(x);
-}
-
 export function reduceScorecard(input: ReduceInput): ReduceResult {
   const card: Scorecard = { ...input.card };
   const codeJudgmentIds: JudgmentId[] = [];
@@ -129,31 +122,22 @@ export function reduceScorecard(input: ReduceInput): ReduceResult {
   }
 
   if (card.authority.status === "open") {
+    // Authority fills only from role words verified in the message text, the
+    // same evidence standard as the other fields. A bare judgment cannot
+    // fill it: clef once answered decision_maker at p>=0.7 on "We want it in
+    // 2 weeks", which closed a hot thread with nothing_to_ask.
     const authorityJ = input.judgments.find((j) => j.questionId === "authority");
     if (authorityJ !== undefined) {
-      const winner = choiceWinner(authorityJ);
-      if (winner.option !== "not_stated" && winner.probability >= input.thresholds.gates.acceptField.cutoff && isAuthorityBand(winner.option)) {
+      const fromWords = authorityFromWords(input.messageText);
+      if (fromWords !== null) {
         card.authority = {
           status: "filled",
-          value: winner.option,
-          band: winner.option,
+          value: fromWords,
+          band: fromWords,
           evidenceQuote: "",
           messageId: input.messageId,
           judgmentId: authorityJ.id,
         };
-      } else {
-        // Code fallback: role words in the raw text.
-        const fromWords = authorityFromWords(input.messageText);
-        if (fromWords !== null) {
-          card.authority = {
-            status: "filled",
-            value: fromWords,
-            band: fromWords,
-            evidenceQuote: "",
-            messageId: input.messageId,
-            judgmentId: mintCodeJudgment(),
-          };
-        }
       }
     }
   }
