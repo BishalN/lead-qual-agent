@@ -1,7 +1,9 @@
 import { getConfig } from "./config";
 import { createHubSpotCrm } from "./tools/hubspot";
+import { createGoogleCalendar } from "./tools/googleCalendar";
+import { createMockCalendar } from "./tools/mockCalendar";
 import { createMockCrm } from "./tools/mockCrm";
-import type { CrmTool } from "./tools/port";
+import type { CalendarTool, CrmTool } from "./tools/port";
 import type { Judge } from "../core/judge-port";
 import { createClefJudge } from "./judge/clefJudge";
 import { createJevJudge } from "./judge/jevJudge";
@@ -77,5 +79,23 @@ export function makeCrm(): CrmTool | null {
       return createMockCrm();
     case "hubspot":
       return createHubSpotCrm({ accessToken: cfg.HUBSPOT_ACCESS_TOKEN ?? "" });
+  }
+}
+
+/** Calendar tool selection: none keeps static slots; mock and google sit behind the tool port. */
+export function makeCalendar(): CalendarTool | null {
+  const cfg = getConfig();
+  switch (cfg.CALENDAR_BACKEND) {
+    case "none":
+      return null;
+    case "mock":
+      return createMockCalendar();
+    case "google":
+      return createGoogleCalendar({
+        clientId: cfg.GOOGLE_CLIENT_ID ?? "",
+        clientSecret: cfg.GOOGLE_CLIENT_SECRET ?? "",
+        refreshToken: cfg.GOOGLE_REFRESH_TOKEN ?? "",
+        calendarId: cfg.GOOGLE_CALENDAR_ID ?? "",
+      });
   }
 }

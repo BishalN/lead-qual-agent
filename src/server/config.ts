@@ -29,6 +29,12 @@ const EnvSchema = z.object({
   /** CRM sync target: none (default), mock (recorded no-op), hubspot (requires token). */
   CRM_BACKEND: z.enum(["none", "mock", "hubspot"]).default("none"),
   HUBSPOT_ACCESS_TOKEN: z.string().optional(),
+  /** Calendar tool: none (static slots, default), mock, google (requires the four GOOGLE_* vars). */
+  CALENDAR_BACKEND: z.enum(["none", "mock", "google"]).default("none"),
+  GOOGLE_CLIENT_ID: z.string().optional(),
+  GOOGLE_CLIENT_SECRET: z.string().optional(),
+  GOOGLE_REFRESH_TOKEN: z.string().optional(),
+  GOOGLE_CALENDAR_ID: z.string().optional(),
 });
 
 export type AppConfig = z.infer<typeof EnvSchema> & { resolvedModelApiKey: string | undefined };
@@ -57,6 +63,11 @@ export function getConfig(): AppConfig {
       WHATSAPP_MOCK: process.env.WHATSAPP_MOCK,
       CRM_BACKEND: process.env.CRM_BACKEND,
       HUBSPOT_ACCESS_TOKEN: process.env.HUBSPOT_ACCESS_TOKEN,
+      CALENDAR_BACKEND: process.env.CALENDAR_BACKEND,
+      GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID,
+      GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET,
+      GOOGLE_REFRESH_TOKEN: process.env.GOOGLE_REFRESH_TOKEN,
+      GOOGLE_CALENDAR_ID: process.env.GOOGLE_CALENDAR_ID,
     });
     const resolvedModelApiKey = env.MODEL_API_KEY ?? env.LLAMA_API_KEY;
     if ((env.JUDGE_BACKEND === "llm" || env.WRITER_BACKEND === "llm") && resolvedModelApiKey === undefined) {
@@ -70,6 +81,15 @@ export function getConfig(): AppConfig {
     }
     if (env.CRM_BACKEND === "hubspot" && env.HUBSPOT_ACCESS_TOKEN === undefined) {
       throw new Error("CRM_BACKEND=hubspot requires HUBSPOT_ACCESS_TOKEN");
+    }
+    if (
+      env.CALENDAR_BACKEND === "google" &&
+      (env.GOOGLE_CLIENT_ID === undefined ||
+        env.GOOGLE_CLIENT_SECRET === undefined ||
+        env.GOOGLE_REFRESH_TOKEN === undefined ||
+        env.GOOGLE_CALENDAR_ID === undefined)
+    ) {
+      throw new Error("CALENDAR_BACKEND=google requires GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REFRESH_TOKEN, GOOGLE_CALENDAR_ID");
     }
     cached = { ...env, resolvedModelApiKey };
   }

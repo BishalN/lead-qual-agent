@@ -9,11 +9,11 @@ import { GUARD_QUESTIONS, QUALIFICATION_QUESTIONS, getQuestion } from "../core/q
 import { FIELD_QUESTIONS } from "./writer/port";
 import { reduceScorecard, type ReduceResult } from "../core/reduce";
 import type { Scorecard } from "../core/scorecard";
-import { nextSlots } from "../core/slots";
+import { nextSlots, resolvePickedSlotIndex } from "../core/slots";
 import { advance, automationHalted } from "../core/thread";
 import { THRESHOLDS_V0, type ThresholdSet } from "../core/thresholds";
 import type { Storage } from "./storage/port";
-import type { CrmTool } from "./tools/port";
+import type { CalendarTool, CrmTool } from "./tools/port";
 import { traceTurn } from "./trace/langfuse";
 import type { DraftInput, Writer } from "./writer/port";
 
@@ -52,6 +52,8 @@ export interface TurnTrace {
   thresholdsVersion: string;
   /** CRM sync outcome for this turn; attempted only on close/escalate. */
   crm: { attempted: boolean; ok: boolean; externalId: string | null; error: string | null };
+  /** Calendar tool outcome; attempted on offer_slots (availability) and book. */
+  calendar: { attempted: boolean; ok: boolean; eventId: string | null; slot: string | null; basis: string | null; error: string | null };
 }
 
 export interface GuardCheck {
@@ -68,6 +70,7 @@ export interface OrchestratorDeps {
   writer: Writer;
   secondOpinion: Judge | null;
   crm?: CrmTool | null;
+  calendar?: CalendarTool | null;
   business?: BusinessProfile;
   thresholds?: ThresholdSet;
   now?: () => Date;
@@ -130,6 +133,7 @@ async function handleTurnInner(deps: OrchestratorDeps, input: TurnInput): Promis
         duplicate: true,
         thresholdsVersion: thresholds.version,
       crm: { attempted: false, ok: false, externalId: null, error: null },
+      calendar: { attempted: false, ok: false, eventId: null, slot: null, basis: null, error: null },
       };
     }
   }
@@ -164,6 +168,7 @@ async function handleTurnInner(deps: OrchestratorDeps, input: TurnInput): Promis
       duplicate: false,
       thresholdsVersion: thresholds.version,
       crm: { attempted: false, ok: false, externalId: null, error: null },
+      calendar: { attempted: false, ok: false, eventId: null, slot: null, basis: null, error: null },
     };
   }
 
@@ -230,6 +235,11 @@ async function handleTurnInner(deps: OrchestratorDeps, input: TurnInput): Promis
     }
   }
 
+  // Tool outcomes for this turn. A tool failure never breaks the turn; it
+  // is recorded here, not thrown.
+  const crm: TurnTrace["crm"] = { attempted: false, ok: false, externalId: null, error: null };
+  const calendar: TurnTrace["calendar"] = { attempted: false, ok: false, eventId: null, slot: null, basis: null, error: null };
+
   // Act on the decision. Words come from the writer and pass the guard.
   let reply: string | null = null;
   let replySource: TurnTrace["replySource"] = null;
@@ -252,6 +262,25 @@ async function handleTurnInner(deps: OrchestratorDeps, input: TurnInput): Promis
     writerError = g.writerError;
     event = "asked_question";
   } else if (decision.kind === "book") {
+    if (deps.calendar != null) {
+      calendar.attempted = true;
+      try {
+        const offered = await deps.calendar.getAvailability({ now: now(), count: 3, timezone: input.timezone ?? "UTC" });
+        const pick = resolvePickedSlotIndex(input.text, offered.map((s) => s.label));
+        const slot = offered[pick.index];
+        const booked = await deps.calendar.book({
+          slot,
+          leadKey: input.externalKey,
+          summary: `Discovery call - ${input.externalKey}`,
+        });
+        calendar.ok = true;
+        calendar.eventId = booked.eventId;
+        calendar.slot = slot.label;
+        calendar.basis = pick.basis;
+      } catch (err) {
+        calendar.error = err instanceof Error ? err.message : String(err);
+      }
+    }
     const g = await guardedDraft(deps, thread.id, state, {
       intent: "booked",
       recentMessages: state.recentMessages,
@@ -264,7 +293,20 @@ async function handleTurnInner(deps: OrchestratorDeps, input: TurnInput): Promis
     writerError = g.writerError;
     event = "slot_picked";
   } else if (decision.kind === "offer_slots") {
-    const slots = nextSlots(now(), 3, input.timezone ?? "UTC");
+    let slots = nextSlots(now(), 3, input.timezone ?? "UTC");
+    if (deps.calendar != null) {
+      calendar.attempted = true;
+      try {
+        slots = (await deps.calendar.getAvailability({ now: now(), count: 3, timezone: input.timezone ?? "UTC" })).map(
+          (s) => s.label,
+        );
+        calendar.ok = true;
+      } catch (err) {
+        // Availability failure never breaks the turn: static slots are used
+        // and the error lands on the trace.
+        calendar.error = err instanceof Error ? err.message : String(err);
+      }
+    }
     const g = await guardedDraft(deps, thread.id, state, {
       intent: "offer_slots",
       slots,
@@ -294,9 +336,6 @@ async function handleTurnInner(deps: OrchestratorDeps, input: TurnInput): Promis
     await storage.setPhase(thread.id, next);
   }
 
-  // CRM sync: when the thread resolves, push the outcome to the CRM. A CRM
-  // failure must never break the turn - it is recorded, not thrown.
-  const crm: TurnTrace["crm"] = { attempted: false, ok: false, externalId: null, error: null };
   if ((event === "closed" || event === "escalated") && deps.crm != null) {
     crm.attempted = true;
     try {
@@ -354,6 +393,7 @@ async function handleTurnInner(deps: OrchestratorDeps, input: TurnInput): Promis
     duplicate: false,
     thresholdsVersion: thresholds.version,
     crm,
+    calendar,
   };
 }
 

@@ -32,3 +32,27 @@ function formatSlot(d: Date, timezone: string): string {
   });
   return fmt.format(d);
 }
+
+const ORDINALS: Record<string, number> = { first: 0, second: 1, third: 2, "1st": 0, "2nd": 1, "3rd": 2 };
+const WEEKDAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+
+/**
+ * Which offered slot did the lead mean? Ordinal ("the second one", "2"),
+ * weekday ("tuesday works"), else the earliest. The basis is returned so
+ * the trace shows why. Deterministic code, same role as banding.
+ */
+export function resolvePickedSlotIndex(leadText: string, slotLabels: readonly string[]): { index: number; basis: string } {
+  const t = leadText.toLowerCase();
+  for (const [word, i] of Object.entries(ORDINALS)) {
+    if (new RegExp(`\\b${word}\\b`).test(t) && i < slotLabels.length) return { index: i, basis: `ordinal:${word}` };
+  }
+  const num = /\b([123])\b/.exec(t);
+  if (num && Number(num[1]) - 1 < slotLabels.length) return { index: Number(num[1]) - 1, basis: `number:${num[1]}` };
+  for (const day of WEEKDAYS) {
+    if (t.includes(day)) {
+      const i = slotLabels.findIndex((l) => l.toLowerCase().includes(day));
+      if (i >= 0) return { index: i, basis: `weekday:${day}` };
+    }
+  }
+  return { index: 0, basis: "fallback:earliest" };
+}

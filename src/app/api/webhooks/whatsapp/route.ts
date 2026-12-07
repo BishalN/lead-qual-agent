@@ -1,7 +1,7 @@
 import { after, NextResponse } from "next/server";
 import { getConfig } from "@/server/config";
 import { handleTurn } from "@/server/orchestrator";
-import { makeCrm, makeJudge, makeSecondOpinion, makeWriter } from "@/server/factory";
+import { makeCalendar, makeCrm, makeJudge, makeSecondOpinion, makeWriter } from "@/server/factory";
 import { makeStorage } from "@/server/storage/make";
 import { flushTraces } from "@/server/trace/langfuse";
 import {
@@ -84,6 +84,7 @@ export async function POST(req: Request) {
           writer: makeWriter(),
           secondOpinion: makeSecondOpinion(),
           crm: makeCrm(),
+          calendar: makeCalendar(),
         },
         {
           externalKey: msg.externalKey,

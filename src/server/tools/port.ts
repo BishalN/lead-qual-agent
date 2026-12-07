@@ -25,3 +25,24 @@ export interface CrmTool {
   readonly name: string;
   syncLeadOutcome(input: CrmSyncInput): Promise<CrmSyncResult>;
 }
+
+/**
+ * Calendar tool. Availability comes from code only: the writer receives
+ * slot labels as data and can never invent a time. Mock generates the next
+ * business-day slots; Google Calendar reads free/busy and books real
+ * events.
+ */
+
+export interface CalendarSlot {
+  /** Stable id: the ISO start time. */
+  id: string;
+  startAt: string;
+  /** Human label handed to the writer, e.g. "Tue, Dec 9, 10:00 AM NPT". */
+  label: string;
+}
+
+export interface CalendarTool {
+  readonly name: string;
+  getAvailability(input: { now: Date; count: number; timezone: string }): Promise<CalendarSlot[]>;
+  book(input: { slot: CalendarSlot; leadKey: string; summary: string }): Promise<{ eventId: string }>;
+}
