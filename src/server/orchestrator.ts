@@ -382,7 +382,7 @@ async function checkDraft(
         : draftInput.intent === "offer_slots"
           ? "offer the lead the meeting slots listed in the rubric"
           : draftInput.intent === "booked"
-            ? "confirm the booking on the slot the lead picked"
+            ? "confirm the booking the lead just made and restate the meeting slot they picked"
           : null,
     rubric:
       `Knowledge base:\n${draftInput.business.knowledgeBase.join("\n")}` +
