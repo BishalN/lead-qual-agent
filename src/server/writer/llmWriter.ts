@@ -66,7 +66,9 @@ export function createLlamaWriter(input: { client: LlamaClient; modelId: string 
         "Conversation so far:",
         thread,
       ].join("\n");
-      const r = await input.client.chat({ messages: [{ role: "user", content: prompt }], maxTokens: 2048, temperature: 0.3 });
+      // Reasoning models spend most of the budget on thinking; a low cap
+      // returns empty content on longer prompts (seen live on offer_slots).
+      const r = await input.client.chat({ messages: [{ role: "user", content: prompt }], maxTokens: 8192, temperature: 0.3 });
       return r.text.trim();
     },
   };
