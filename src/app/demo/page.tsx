@@ -42,6 +42,7 @@ interface Trace {
   phase: string;
   decision: { kind: string; reasons: string[]; field?: string };
   reply: string | null;
+  replySource?: "draft" | "fallback_safe_line" | null;
   judgments: JudgmentView[];
   card: {
     budget: { status: string; value?: string; band?: string };
@@ -87,7 +88,7 @@ function traceMarkdown(t: Trace): string {
   const lines = [
     `- **Decision**: \`${t.decision.kind}${t.decision.field !== undefined ? ` (${t.decision.field})` : ""}\` — ${t.decision.reasons.join(", ") || "no reasons"}`,
     `- **Judge**: \`${model}\` answered ${t.judgments.length} typed questions in ${latency} ms`,
-    `- **Draft**: ${t.reply !== null ? "passed the evidence guard and sent" : "no reply sent (see phase)"}`,
+    `- **Draft**: ${t.replySource === "draft" ? "passed the evidence guard and sent" : t.replySource === "fallback_safe_line" ? "failed the guard twice, sent the fixed safe line" : "no reply sent (see phase)"}`,
     `- **Thresholds**: \`${t.thresholdsVersion}\`${t.secondOpinionUsed ? " · second opinion used" : ""}`,
   ];
   return lines.join("\n");

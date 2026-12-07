@@ -33,6 +33,8 @@ export interface TurnTrace {
   phase: string;
   decision: Decision;
   reply: string | null;
+  /** Where the reply came from: a guard-passed draft or the fixed safe line. */
+  replySource: "draft" | "fallback_safe_line" | null;
   judgments: Judgment[];
   card: Scorecard;
   rejectedEvidence: string[];
@@ -90,6 +92,7 @@ export async function handleTurn(deps: OrchestratorDeps, input: TurnInput): Prom
         phase: thread.phase,
         decision: { kind: "close", reasons: ["nothing_to_ask"] },
         reply: null,
+        replySource: null,
         judgments: [],
         card: await storage.getScorecard(thread.id),
         rejectedEvidence: [],
@@ -119,6 +122,7 @@ export async function handleTurn(deps: OrchestratorDeps, input: TurnInput): Prom
       phase,
       decision: { kind: "escalate", reasons: ["hard_rule_human_requested"] },
       reply: null,
+      replySource: null,
       judgments: [],
       card: await storage.getScorecard(thread.id),
       rejectedEvidence: [],
@@ -193,24 +197,29 @@ export async function handleTurn(deps: OrchestratorDeps, input: TurnInput): Prom
 
   // Act on the decision. Words come from the writer and pass the guard.
   let reply: string | null = null;
+  let replySource: TurnTrace["replySource"] = null;
   let event: "asked_question" | "offered_slots" | "escalated" | "quarantined" | "closed" | null = null;
 
   if (decision.kind === "ask") {
-    reply = await guardedDraft(deps, thread.id, state, {
+    const g = await guardedDraft(deps, thread.id, state, {
       intent: "ask",
       field: decision.field,
       recentMessages: state.recentMessages,
       business,
     });
+    reply = g.text;
+    replySource = g.source;
     event = "asked_question";
   } else if (decision.kind === "offer_slots") {
     const slots = nextSlots(now(), 3, input.timezone ?? "UTC");
-    reply = await guardedDraft(deps, thread.id, state, {
+    const g = await guardedDraft(deps, thread.id, state, {
       intent: "offer_slots",
       slots,
       recentMessages: state.recentMessages,
       business,
     });
+    reply = g.text;
+    replySource = g.source;
     event = "offered_slots";
   } else if (decision.kind === "escalate") {
     // The draft goes to the human inbox for approval; it is NOT auto-sent.
@@ -258,6 +267,7 @@ export async function handleTurn(deps: OrchestratorDeps, input: TurnInput): Prom
     phase: after?.phase ?? afterInbound,
     decision,
     reply,
+    replySource,
     judgments,
     card: reduced.card,
     rejectedEvidence: reduced.rejectedEvidence,
@@ -272,14 +282,14 @@ async function guardedDraft(
   threadId: ThreadId,
   state: JudgeState,
   draftInput: DraftInput,
-): Promise<string> {
+): Promise<{ text: string; source: "draft" | "fallback_safe_line" }> {
   const thresholds = deps.thresholds ?? THRESHOLDS_V0;
   let draft = await deps.writer.draft(draftInput);
   for (let attempt = 0; attempt < thresholds.gates.maxDraftGuardFailures; attempt++) {
     const verdict = await checkDraft(deps.judge, draft, state, draftInput, thresholds);
     if (verdict.ok) {
       await deps.storage.resetDraftGuardFailures(threadId);
-      return draft;
+      return { text: draft, source: "draft" };
     }
     await deps.storage.bumpDraftGuardFailures(threadId);
     if (attempt + 1 < thresholds.gates.maxDraftGuardFailures) {
@@ -288,7 +298,7 @@ async function guardedDraft(
   }
   // Guard keeps failing: the caller's next decide() will escalate on the
   // failure counter; for this turn fall back to a fixed safe line.
-  return "Thanks for that. Let me check with the team and get right back to you.";
+  return { text: "Thanks for that. Let me check with the team and get right back to you.", source: "fallback_safe_line" };
 }
 
 async function checkDraft(
