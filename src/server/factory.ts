@@ -1,0 +1,58 @@
+import { getConfig } from "./config";
+import type { Judge } from "../core/judge-port";
+import { createJevJudge } from "./judge/jevJudge";
+import { createLlmJudge } from "./judge/llmJudge";
+import { createMockJudge } from "./judge/mockJudge";
+import { createLlamaClient } from "./llm/llama";
+import { createLlamaWriter } from "./writer/llmWriter";
+import { createMockWriter } from "./writer/mockWriter";
+import type { Writer } from "./writer/port";
+
+/** Backend selection happens once, here. Nothing else knows which model sits behind the ports. */
+
+export function makeJudge(): Judge {
+  const cfg = getConfig();
+  switch (cfg.JUDGE_BACKEND) {
+    case "mock":
+      return createMockJudge();
+    case "jev":
+      return createJevJudge({ apiKey: cfg.TYPESAFE_API_KEY ?? "", model: cfg.TYPESAFE_MODEL });
+    case "llm":
+      return createLlmJudge({
+        client: createLlamaClient({
+          apiKey: cfg.resolvedModelApiKey ?? "",
+          baseUrl: cfg.MODEL_API_BASE,
+          model: cfg.MODEL_NAME,
+        }),
+        modelId: cfg.MODEL_NAME,
+      });
+  }
+}
+
+export function makeWriter(): Writer {
+  const cfg = getConfig();
+  if (cfg.WRITER_BACKEND === "llm") {
+    return createLlamaWriter({
+      client: createLlamaClient({
+        apiKey: cfg.resolvedModelApiKey ?? "",
+        baseUrl: cfg.MODEL_API_BASE,
+        model: cfg.MODEL_NAME,
+      }),
+      modelId: cfg.MODEL_NAME,
+    });
+  }
+  return createMockWriter();
+}
+
+/**
+ * The second opinion is always an LLM that never sees the decision model's
+ * answer, so it cannot anchor. Requires MODEL_API_KEY; null when not set.
+ */
+export function makeSecondOpinion(): Judge | null {
+  const cfg = getConfig();
+  if (cfg.resolvedModelApiKey === undefined) return null;
+  return createLlmJudge({
+    client: createLlamaClient({ apiKey: cfg.resolvedModelApiKey, baseUrl: cfg.MODEL_API_BASE, model: cfg.MODEL_NAME }),
+    modelId: cfg.MODEL_NAME,
+  });
+}

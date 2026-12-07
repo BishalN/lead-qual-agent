@@ -1,0 +1,53 @@
+import { z } from "zod";
+
+/**
+ * Server config, parsed once at the boundary. No silent fallbacks between
+ * judge backends: if you ask for jev without a key, you get a clear error.
+ */
+
+const EnvSchema = z.object({
+  JUDGE_BACKEND: z.enum(["mock", "llm", "jev"]).default("mock"),
+  WRITER_BACKEND: z.enum(["mock", "llm"]).default("mock"),
+  MODEL_API_KEY: z.string().optional(),
+  /** Legacy alias for MODEL_API_KEY. */
+  LLAMA_API_KEY: z.string().optional(),
+  MODEL_API_BASE: z.string().url().default("https://api.meta.ai/v1"),
+  MODEL_NAME: z.string().default("muse-spark-1.3"),
+  TYPESAFE_API_KEY: z.string().optional(),
+  TYPESAFE_MODEL: z.string().default("jev-1.14.0"),
+  DATABASE_URL: z.string().optional(),
+});
+
+export type AppConfig = z.infer<typeof EnvSchema> & { resolvedModelApiKey: string | undefined };
+
+let cached: AppConfig | null = null;
+
+export function getConfig(): AppConfig {
+  if (cached === null) {
+    const env = EnvSchema.parse({
+      JUDGE_BACKEND: process.env.JUDGE_BACKEND,
+      WRITER_BACKEND: process.env.WRITER_BACKEND,
+      MODEL_API_KEY: process.env.MODEL_API_KEY,
+      LLAMA_API_KEY: process.env.LLAMA_API_KEY,
+      MODEL_API_BASE: process.env.MODEL_API_BASE,
+      MODEL_NAME: process.env.MODEL_NAME,
+      TYPESAFE_API_KEY: process.env.TYPESAFE_API_KEY,
+      TYPESAFE_MODEL: process.env.TYPESAFE_MODEL,
+      DATABASE_URL: process.env.DATABASE_URL,
+    });
+    const resolvedModelApiKey = env.MODEL_API_KEY ?? env.LLAMA_API_KEY;
+    if ((env.JUDGE_BACKEND === "llm" || env.WRITER_BACKEND === "llm") && resolvedModelApiKey === undefined) {
+      throw new Error("MODEL_API_KEY is required for the llm backend");
+    }
+    if (env.JUDGE_BACKEND === "jev" && env.TYPESAFE_API_KEY === undefined) {
+      throw new Error("JUDGE_BACKEND=jev requires TYPESAFE_API_KEY");
+    }
+    cached = { ...env, resolvedModelApiKey };
+  }
+  return cached;
+}
+
+/** Test hook: reset the cached config. */
+export function resetConfig(): void {
+  cached = null;
+}

@@ -1,0 +1,378 @@
+import { DEFAULT_BUSINESS, type BusinessProfile } from "../core/business";
+import { newDecisionId, newMessageId, type ThreadId } from "../core/ids";
+import type { Judgment } from "../core/judgments";
+import { choiceWinner, noulYes, scoreExpectation } from "../core/judgments";
+import { hashState, type Judge, type JudgeState } from "../core/judge-port";
+import { lastMessages } from "../core/messages";
+import { decide, type Decision } from "../core/policy";
+import { GUARD_QUESTIONS, QUALIFICATION_QUESTIONS, getQuestion } from "../core/questions";
+import { reduceScorecard, type ReduceResult } from "../core/reduce";
+import type { Scorecard } from "../core/scorecard";
+import { nextSlots } from "../core/slots";
+import { advance, automationHalted } from "../core/thread";
+import { THRESHOLDS_V0, type ThresholdSet } from "../core/thresholds";
+import type { Storage } from "./storage/port";
+import type { DraftInput, Writer } from "./writer/port";
+
+/**
+ * The one-turn pipeline. Plain code orchestrates: the judge judges, the
+ * writer writes, the policy decides, the state machine owns the phase, and
+ * every judgment and decision lands in the ledger.
+ */
+
+export interface TurnInput {
+  externalKey: string;
+  channel: "web" | "whatsapp" | "missed_call";
+  text: string;
+  providerMessageId: string | null;
+  timezone?: string;
+}
+
+export interface TurnTrace {
+  threadId: ThreadId;
+  phase: string;
+  decision: Decision;
+  reply: string | null;
+  judgments: Judgment[];
+  card: Scorecard;
+  rejectedEvidence: string[];
+  secondOpinionUsed: boolean;
+  duplicate: boolean;
+  thresholdsVersion: string;
+}
+
+export interface OrchestratorDeps {
+  storage: Storage;
+  judge: Judge;
+  writer: Writer;
+  secondOpinion: Judge | null;
+  business?: BusinessProfile;
+  thresholds?: ThresholdSet;
+  now?: () => Date;
+}
+
+const POLICY_VERSION = "policy-v1";
+
+function buildJudgeState(input: {
+  messages: readonly { sender: "lead" | "agent" | "human"; text: string }[];
+  leadText: string;
+  pendingQuestion: string | null;
+  business: BusinessProfile;
+}): JudgeState {
+  return {
+    leadText: input.leadText,
+    recentMessages: input.messages,
+    pendingQuestion: input.pendingQuestion,
+    rubric: `Ideal customer: ${input.business.idealCustomer}\nOffers: ${input.business.offers.join("; ")}`,
+  };
+}
+
+function pendingQuestionFor(card: Scorecard): string | null {
+  if (card.budget.status === "open") return "budget";
+  if (card.timeline.status === "open") return "timeline";
+  if (card.authority.status === "open") return "authority";
+  return null;
+}
+
+export async function handleTurn(deps: OrchestratorDeps, input: TurnInput): Promise<TurnTrace> {
+  const business = deps.business ?? DEFAULT_BUSINESS;
+  const thresholds = deps.thresholds ?? THRESHOLDS_V0;
+  const now = deps.now ?? (() => new Date());
+  const { storage } = deps;
+
+  const thread = await storage.getOrCreateThread({ externalKey: input.externalKey, channel: input.channel });
+
+  if (input.providerMessageId !== null) {
+    const seen = await storage.findMessageByProviderId(input.channel, input.providerMessageId);
+    if (seen !== null) {
+      return {
+        threadId: thread.id,
+        phase: thread.phase,
+        decision: { kind: "close", reasons: ["nothing_to_ask"] },
+        reply: null,
+        judgments: [],
+        card: await storage.getScorecard(thread.id),
+        rejectedEvidence: [],
+        secondOpinionUsed: false,
+        duplicate: true,
+        thresholdsVersion: thresholds.version,
+      };
+    }
+  }
+
+  const messageId = newMessageId();
+  await storage.appendMessage({
+    id: messageId,
+    threadId: thread.id,
+    sender: "lead",
+    channel: input.channel,
+    providerMessageId: input.providerMessageId,
+    text: input.text,
+    at: now().toISOString(),
+  });
+
+  const fresh = await storage.getThread(thread.id);
+  const phase = fresh?.phase ?? thread.phase;
+  if (automationHalted(phase)) {
+    return {
+      threadId: thread.id,
+      phase,
+      decision: { kind: "escalate", reasons: ["hard_rule_human_requested"] },
+      reply: null,
+      judgments: [],
+      card: await storage.getScorecard(thread.id),
+      rejectedEvidence: [],
+      secondOpinionUsed: false,
+      duplicate: false,
+      thresholdsVersion: thresholds.version,
+    };
+  }
+
+  // The inbound message itself is a state-machine event (new -> qualifying).
+  const afterInbound = advance(phase, { kind: "inbound_message" });
+  if (afterInbound !== phase) await storage.setPhase(thread.id, afterInbound);
+
+  const messages = await storage.listMessages(thread.id);
+  const cardBefore = await storage.getScorecard(thread.id);
+  const recent = lastMessages(messages, 6).map((m) => ({ sender: m.sender, text: m.text }));
+  const state = buildJudgeState({
+    messages: recent,
+    leadText: input.text,
+    pendingQuestion: pendingQuestionFor(cardBefore),
+    business,
+  });
+
+  // Steps 3 and 4 (judge and extract) run in parallel.
+  const seed = Math.abs(hashState(state).split("").reduce((a, c) => a + c.charCodeAt(0), 0));
+  const [judgments, extraction] = await Promise.all([
+    deps.judge.ask({ state, questions: QUALIFICATION_QUESTIONS, seed }),
+    deps.writer.extract({ messageText: input.text, business }),
+  ]);
+  await storage.appendJudgments(thread.id, judgments);
+
+  const reduced: ReduceResult = reduceScorecard({
+    card: cardBefore,
+    extraction,
+    judgments,
+    messageId,
+    messageText: input.text,
+    thresholds,
+    business,
+    now: now(),
+  });
+  await storage.saveScorecard(thread.id, reduced.card);
+
+  let decision = decide({
+    card: reduced.card,
+    judgments,
+    thresholds,
+    draftGuardFailures: fresh?.draftGuardFailures ?? 0,
+  });
+
+  // Second-opinion cascade: a needed answer under its cutoff goes to an LLM
+  // that never sees the decision model's answer.
+  let secondOpinionUsed = false;
+  if (deps.secondOpinion !== null) {
+    const soResult = await runSecondOpinion(deps, state, decision, judgments, thresholds, seed);
+    if (soResult !== null) {
+      secondOpinionUsed = true;
+      if (soResult.escalate) {
+        decision = { kind: "escalate", reasons: ["low_confidence_second_opinion"] };
+      } else if (soResult.overrideJudgments.length > 0) {
+        const merged = mergeJudgments(judgments, soResult.overrideJudgments);
+        await storage.appendJudgments(thread.id, soResult.overrideJudgments);
+        decision = decide({
+          card: reduced.card,
+          judgments: merged,
+          thresholds,
+          draftGuardFailures: fresh?.draftGuardFailures ?? 0,
+        });
+      }
+    }
+  }
+
+  // Act on the decision. Words come from the writer and pass the guard.
+  let reply: string | null = null;
+  let event: "asked_question" | "offered_slots" | "escalated" | "quarantined" | "closed" | null = null;
+
+  if (decision.kind === "ask") {
+    reply = await guardedDraft(deps, thread.id, state, {
+      intent: "ask",
+      field: decision.field,
+      recentMessages: state.recentMessages,
+      business,
+    });
+    event = "asked_question";
+  } else if (decision.kind === "offer_slots") {
+    const slots = nextSlots(now(), 3, input.timezone ?? "UTC");
+    reply = await guardedDraft(deps, thread.id, state, {
+      intent: "offer_slots",
+      slots,
+      recentMessages: state.recentMessages,
+      business,
+    });
+    event = "offered_slots";
+  } else if (decision.kind === "escalate") {
+    // The draft goes to the human inbox for approval; it is NOT auto-sent.
+    const note = await deps.writer.draft({ intent: "handoff_note", recentMessages: state.recentMessages, business });
+    await storage.createDraft(thread.id, note);
+    event = "escalated";
+  } else if (decision.kind === "quarantine") {
+    event = "quarantined";
+  } else {
+    reply = await deps.writer.draft({ intent: "close", recentMessages: state.recentMessages, business });
+    event = "closed";
+  }
+
+  if (event !== null) {
+    const next = advance(afterInbound, { kind: event });
+    await storage.setPhase(thread.id, next);
+  }
+
+  if (reply !== null) {
+    await storage.appendMessage({
+      id: newMessageId(),
+      threadId: thread.id,
+      sender: "agent",
+      channel: input.channel,
+      providerMessageId: null,
+      text: reply,
+      at: now().toISOString(),
+    });
+  }
+
+  await storage.appendDecision({
+    id: newDecisionId(),
+    threadId: thread.id,
+    policyVersion: POLICY_VERSION,
+    thresholdVersion: thresholds.version,
+    judgmentIds: judgments.map((j) => j.id),
+    action: decision.kind,
+    reasons: decision.reasons,
+    at: now().toISOString(),
+  });
+
+  const after = await storage.getThread(thread.id);
+  return {
+    threadId: thread.id,
+    phase: after?.phase ?? afterInbound,
+    decision,
+    reply,
+    judgments,
+    card: reduced.card,
+    rejectedEvidence: reduced.rejectedEvidence,
+    secondOpinionUsed,
+    duplicate: false,
+    thresholdsVersion: thresholds.version,
+  };
+}
+
+async function guardedDraft(
+  deps: OrchestratorDeps,
+  threadId: ThreadId,
+  state: JudgeState,
+  draftInput: DraftInput,
+): Promise<string> {
+  const thresholds = deps.thresholds ?? THRESHOLDS_V0;
+  let draft = await deps.writer.draft(draftInput);
+  for (let attempt = 0; attempt < thresholds.gates.maxDraftGuardFailures; attempt++) {
+    const verdict = await checkDraft(deps.judge, draft, state, draftInput, thresholds);
+    if (verdict.ok) {
+      await deps.storage.resetDraftGuardFailures(threadId);
+      return draft;
+    }
+    await deps.storage.bumpDraftGuardFailures(threadId);
+    if (attempt + 1 < thresholds.gates.maxDraftGuardFailures) {
+      draft = await deps.writer.draft(draftInput);
+    }
+  }
+  // Guard keeps failing: the caller's next decide() will quarantine on the
+  // failure counter; for this turn fall back to a fixed safe line.
+  return "Thanks for that. Let me check with the team and get right back to you.";
+}
+
+async function checkDraft(
+  judge: Judge,
+  draft: string,
+  state: JudgeState,
+  draftInput: DraftInput,
+  thresholds: ThresholdSet,
+): Promise<{ ok: boolean }> {
+  const guardState: JudgeState = {
+    leadText: draft,
+    recentMessages: state.recentMessages,
+    pendingQuestion: draftInput.intent === "ask" && draftInput.field !== undefined ? draftInput.field : null,
+    rubric: `Knowledge base:\n${draftInput.business.knowledgeBase.join("\n")}`,
+  };
+  const judgments = await judge.ask({ state: guardState, questions: GUARD_QUESTIONS, seed: 7 });
+  for (const j of judgments) {
+    if (j.questionId === "guard_tone_ok") {
+      if (scoreExpectation(j) < thresholds.gates.toneMin) return { ok: false };
+    } else if (noulYes(j) >= thresholds.gates.hardRuleYes.cutoff) {
+      return { ok: false };
+    }
+  }
+  return { ok: true };
+}
+
+interface SecondOpinionResult {
+  escalate: boolean;
+  overrideJudgments: Judgment[];
+}
+
+/**
+ * Find judgments that gate the decision but sit under the second-opinion
+ * cutoff, re-ask the LLM, and either accept its crossing answer or escalate
+ * on disagreement.
+ */
+async function runSecondOpinion(
+  deps: OrchestratorDeps,
+  state: JudgeState,
+  decision: Decision,
+  judgments: readonly Judgment[],
+  thresholds: ThresholdSet,
+  seed: number,
+): Promise<SecondOpinionResult | null> {
+  const so = deps.secondOpinion;
+  if (so === null) return null;
+  const below = thresholds.gates.secondOpinionBelow;
+
+  const candidates: string[] = [];
+  if (decision.kind === "offer_slots" || decision.kind === "ask" || decision.kind === "close") {
+    const ready = judgments.find((j) => j.questionId === "ready_to_book");
+    if (ready !== undefined) {
+      const yes = noulYes(ready);
+      const gate = thresholds.gates.readyYes.cutoff;
+      // Near the bar from either side: worth a second look.
+      if (yes >= below && yes < gate) candidates.push("ready_to_book");
+    }
+  }
+
+  if (candidates.length === 0) return null;
+  const questions = candidates.map((id) => getQuestion(id));
+  const reJudged = await so.ask({ state, questions, seed: seed + 1 });
+  const overrides: Judgment[] = [];
+  for (const j of reJudged) {
+    const original = judgments.find((x) => x.questionId === j.questionId);
+    if (original === undefined) continue;
+    if (original.answer.kind === "noul" && j.answer.kind === "noul") {
+      const first = original.answer.yes;
+      const second = j.answer.yes;
+      const disagree = (first >= 0.5) !== (second >= 0.5);
+      if (disagree || (second > 0.3 && second < 0.7)) {
+        return { escalate: true, overrideJudgments: [] };
+      }
+      if (j.topProbability > original.topProbability) overrides.push(j);
+    } else if (original.answer.kind === "choice" && j.answer.kind === "choice") {
+      const a = choiceWinner(original);
+      const b = choiceWinner(j);
+      if (a.option !== b.option) return { escalate: true, overrideJudgments: [] };
+    }
+  }
+  return { escalate: false, overrideJudgments: overrides };
+}
+
+function mergeJudgments(original: readonly Judgment[], overrides: readonly Judgment[]): Judgment[] {
+  const byQuestion = new Map(overrides.map((j) => [j.questionId, j]));
+  return original.map((j) => byQuestion.get(j.questionId) ?? j);
+}
