@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { InfoIcon } from "lucide-react";
+import { parseAsString, useQueryState } from "nuqs";
 import {
   Conversation,
   ConversationContent,
@@ -110,25 +111,37 @@ const LOADING_LINES = [
 ];
 
 export default function DemoPage() {
+  return (
+    <Suspense>
+      <DemoChat />
+    </Suspense>
+  );
+}
+
+function DemoChat() {
   const [entries, setEntries] = useState<ChatEntry[]>([]);
   const [input, setInput] = useState("");
   const [trace, setTrace] = useState<Trace | null>(null);
   const [busy, setBusy] = useState(false);
   const [loadingLine, setLoadingLine] = useState(LOADING_LINES[0]);
-  const keyRef = useRef<string>("");
+  // The lead's identity lives in the URL (?thread=<uuid>): a reload keeps the
+  // conversation, a URL without the param starts a brand-new lead.
+  const [threadKey, setThreadKey] = useQueryState("thread", parseAsString);
 
   useEffect(() => {
-    let k = window.localStorage.getItem("leadqual-thread-key");
-    if (k === null) {
-      k = crypto.randomUUID();
-      window.localStorage.setItem("leadqual-thread-key", k);
+    if (threadKey === null) {
+      void setThreadKey(crypto.randomUUID(), { history: "replace" });
     }
-    keyRef.current = k;
-  }, []);
+  }, [threadKey, setThreadKey]);
 
   async function sendText(text: string) {
     const trimmed = text.trim();
     if (trimmed === "" || busy) return;
+    let key = threadKey;
+    if (key === null) {
+      key = crypto.randomUUID();
+      void setThreadKey(key, { history: "replace" });
+    }
     setBusy(true);
     setLoadingLine((prev) => {
       const others = LOADING_LINES.filter((l) => l !== prev);
@@ -141,7 +154,7 @@ export default function DemoPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          externalKey: keyRef.current || "anon",
+          externalKey: key,
           text: trimmed,
           timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
         }),

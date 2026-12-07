@@ -11,7 +11,7 @@ The lead-facing chat at `/demo`: a visitor plays the lead writing to Northwind A
 
 ## How to get to it (user POV)
 
-Home page -> Demo, or directly `/demo`. Thread identity lives in localStorage (`leadqual-thread-key`); cleared storage means a brand-new conversation.
+Home page -> Demo, or directly `/demo`. Thread identity lives in the URL (`?thread=<uuid>`, via nuqs): a reload keeps the conversation, a URL without the param starts a brand-new lead. No localStorage is used for this state.
 
 ## Driving it with control-app
 
