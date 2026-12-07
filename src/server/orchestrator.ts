@@ -6,6 +6,7 @@ import { hashState, type Judge, type JudgeState } from "../core/judge-port";
 import { lastMessages } from "../core/messages";
 import { decide, type Decision } from "../core/policy";
 import { GUARD_QUESTIONS, QUALIFICATION_QUESTIONS, getQuestion } from "../core/questions";
+import { FIELD_QUESTIONS } from "./writer/port";
 import { reduceScorecard, type ReduceResult } from "../core/reduce";
 import type { Scorecard } from "../core/scorecard";
 import { nextSlots } from "../core/slots";
@@ -363,7 +364,12 @@ async function checkDraft(
   const guardState: JudgeState = {
     leadText: draft,
     recentMessages: state.recentMessages,
-    pendingQuestion: draftInput.intent === "ask" && draftInput.field !== undefined ? draftInput.field : null,
+    pendingQuestion:
+      draftInput.intent === "ask" && draftInput.field !== undefined
+        ? `ask the lead: ${FIELD_QUESTIONS[draftInput.field]}`
+        : draftInput.intent === "offer_slots"
+          ? "offer the lead the meeting slots listed in the rubric"
+          : null,
     rubric:
       `Knowledge base:\n${draftInput.business.knowledgeBase.join("\n")}` +
       (draftInput.intent === "offer_slots" && draftInput.slots !== undefined
