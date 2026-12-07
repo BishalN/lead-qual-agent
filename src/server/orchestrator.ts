@@ -39,6 +39,8 @@ export interface TurnTrace {
   guardChecks: GuardCheck[] | null;
   /** The last draft the guard rejected, when the turn fell back to the safe line. */
   rejectedDraft: string | null;
+  /** The writer's error message, when the fallback was caused by a writer failure. */
+  writerError: string | null;
   judgments: Judgment[];
   card: Scorecard;
   rejectedEvidence: string[];
@@ -107,6 +109,7 @@ export async function handleTurn(deps: OrchestratorDeps, input: TurnInput): Prom
         replySource: null,
         guardChecks: null,
         rejectedDraft: null,
+        writerError: null,
         judgments: [],
         card: await storage.getScorecard(thread.id),
         rejectedEvidence: [],
@@ -139,6 +142,7 @@ export async function handleTurn(deps: OrchestratorDeps, input: TurnInput): Prom
       replySource: null,
       guardChecks: null,
       rejectedDraft: null,
+      writerError: null,
       judgments: [],
       card: await storage.getScorecard(thread.id),
       rejectedEvidence: [],
@@ -216,6 +220,7 @@ export async function handleTurn(deps: OrchestratorDeps, input: TurnInput): Prom
   let replySource: TurnTrace["replySource"] = null;
   let guardChecks: GuardCheck[] | null = null;
   let rejectedDraft: string | null = null;
+  let writerError: string | null = null;
   let event: "asked_question" | "offered_slots" | "escalated" | "quarantined" | "closed" | null = null;
 
   if (decision.kind === "ask") {
@@ -229,6 +234,7 @@ export async function handleTurn(deps: OrchestratorDeps, input: TurnInput): Prom
     replySource = g.source;
     guardChecks = g.checks;
     rejectedDraft = g.rejectedDraft;
+    writerError = g.writerError;
     event = "asked_question";
   } else if (decision.kind === "offer_slots") {
     const slots = nextSlots(now(), 3, input.timezone ?? "UTC");
@@ -242,6 +248,7 @@ export async function handleTurn(deps: OrchestratorDeps, input: TurnInput): Prom
     replySource = g.source;
     guardChecks = g.checks;
     rejectedDraft = g.rejectedDraft;
+    writerError = g.writerError;
     event = "offered_slots";
   } else if (decision.kind === "escalate") {
     // The draft goes to the human inbox for approval; it is NOT auto-sent.
@@ -292,6 +299,7 @@ export async function handleTurn(deps: OrchestratorDeps, input: TurnInput): Prom
     replySource,
     guardChecks,
     rejectedDraft,
+    writerError,
     judgments,
     card: reduced.card,
     rejectedEvidence: reduced.rejectedEvidence,
@@ -306,21 +314,22 @@ async function guardedDraft(
   threadId: ThreadId,
   state: JudgeState,
   draftInput: DraftInput,
-): Promise<{ text: string; source: "draft" | "fallback_safe_line"; checks: GuardCheck[]; rejectedDraft: string | null }> {
+): Promise<{ text: string; source: "draft" | "fallback_safe_line"; checks: GuardCheck[]; rejectedDraft: string | null; writerError: string | null }> {
   const thresholds = deps.thresholds ?? THRESHOLDS_V0;
-  const safeLine = {
+  const safeLine = (error: string | null) => ({
     text: "Thanks for that. Let me check with the team and get right back to you.",
     source: "fallback_safe_line" as const,
     checks: [] as GuardCheck[],
     rejectedDraft: null as string | null,
-  };
+    writerError: error,
+  });
   let draft: string;
   try {
     draft = await deps.writer.draft(draftInput);
-  } catch {
+  } catch (e) {
     // Writer infrastructure failure is not a guard failure: safe line, no
     // counter bump, the next turn tries the writer again.
-    return safeLine;
+    return safeLine(e instanceof Error ? e.message.slice(0, 200) : String(e).slice(0, 200));
   }
   let checks: GuardCheck[] = [];
   for (let attempt = 0; attempt < thresholds.gates.maxDraftGuardFailures; attempt++) {
@@ -328,20 +337,20 @@ async function guardedDraft(
     checks = verdict.checks;
     if (verdict.ok) {
       await deps.storage.resetDraftGuardFailures(threadId);
-      return { text: draft, source: "draft", checks, rejectedDraft: null };
+      return { text: draft, source: "draft", checks, rejectedDraft: null, writerError: null };
     }
     await deps.storage.bumpDraftGuardFailures(threadId);
     if (attempt + 1 < thresholds.gates.maxDraftGuardFailures) {
       try {
         draft = await deps.writer.draft(draftInput);
-      } catch {
-        return safeLine;
+      } catch (e) {
+        return safeLine(e instanceof Error ? e.message.slice(0, 200) : String(e).slice(0, 200));
       }
     }
   }
   // Guard keeps failing: the caller's next decide() will escalate on the
   // failure counter; for this turn fall back to a fixed safe line.
-  return { ...safeLine, checks, rejectedDraft: draft };
+  return { ...safeLine(null), checks, rejectedDraft: draft };
 }
 
 async function checkDraft(
